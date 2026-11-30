@@ -1,0 +1,6 @@
+results/
+external/loca-bench/.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.env

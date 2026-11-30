@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Aggregate multiple `loca run` output directories into one Experiment-1 comparison table.
+
+Expects each run directory to follow scripts/run_baseline.sh's naming convention:
+    results/<strategy>_<config_name>_<model>_<timestamp>/
+
+Accuracy/steps are recomputed directly from tasks/**/eval.json rather than trusted from the
+run's own results.json. Reason: if any task's state dir gets patched/merged in after the fact
+(e.g. a task that failed under high concurrency and was re-run in isolation and copied back in
+-- this happened for real during Experiment 1's derisk_8k pass), results.json still reflects
+whatever was true when `loca run` originally finished and silently goes stale. eval.json files
+are the ground truth per task. $ cost similarly comes straight from tasks/**/token_stats.json
+(via compute_cost.py), never from results.json, which doesn't track cost at all for this path.
+"""
+import argparse
+import csv
+import json
+from pathlib import Path
+
+from compute_cost import compute_cost, load_pricing
+
+
+def parse_run_dir_name(name: str) -> dict:
+    parts = name.split("_")
+    # run_baseline.sh writes <strategy>_<config_name>_<model>_<timestamp>; config_name and
+    # model themselves may contain underscores, so timestamp (last 2 parts: YYYYMMDD_HHMMSS)
+    # anchors the split from the right, and strategy anchors it from the left.
+    if len(parts) < 4:
+        return {"strategy": name, "config_name": "", "model": "", "timestamp": ""}
+    strategy = parts[0]
+    timestamp = "_".join(parts[-2:])
+    middle = parts[1:-2]
+    # config names here are "derisk_8k" / "derisk_128k" / "scale_32k" / "scale_256k" (2 tokens)
+    config_name = "_".join(middle[:2])
+    model = "_".join(middle[2:])
+    return {"strategy": strategy, "config_name": config_name, "model": model, "timestamp": timestamp}
+
+
+def summarize_from_evals(run_dir: Path) -> dict:
+    accuracies, steps_list = [], []
+    for eval_file in (run_dir / "tasks").rglob("eval.json"):
+        data = json.loads(eval_file.read_text())
+        if data.get("accuracy") is not None:
+            accuracies.append(data["accuracy"])
+        if data.get("steps") is not None:
+            steps_list.append(data["steps"])
+    return {
+        "num_tasks": len(accuracies),
+        "avg_accuracy": round(sum(accuracies) / len(accuracies), 4) if accuracies else None,
+        "avg_steps": round(sum(steps_list) / len(steps_list), 2) if steps_list else None,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("results_dir", type=Path, help="Directory containing one subdir per loca run (default: results/)")
+    parser.add_argument("--out", type=Path, required=True, help="Output CSV path")
+    args = parser.parse_args()
+
+    pricing = load_pricing()
+    rows = []
+    for run_dir in sorted(args.results_dir.iterdir()):
+        if not run_dir.is_dir() or not (run_dir / "tasks").is_dir():
+            continue
+
+        meta = parse_run_dir_name(run_dir.name)
+        row = {"run_dir": run_dir.name, **meta, **summarize_from_evals(run_dir)}
+
+        try:
+            cost = compute_cost(run_dir, meta["model"], pricing)
+            row["total_prompt_tokens"] = cost["total_prompt_tokens"]
+            row["total_completion_tokens"] = cost["total_completion_tokens"]
+            row["total_cost_usd"] = cost["total_cost_usd"]
+        except KeyError as e:
+            row["total_prompt_tokens"] = None
+            row["total_completion_tokens"] = None
+            row["total_cost_usd"] = None
+            print(f"[warn] {run_dir.name}: {e}")
+
+        rows.append(row)
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    fieldnames = [
+        "run_dir", "strategy", "config_name", "model", "timestamp", "num_tasks",
+        "avg_accuracy", "avg_steps", "total_prompt_tokens", "total_completion_tokens", "total_cost_usd",
+    ]
+    with args.out.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"Wrote {len(rows)} rows -> {args.out}")
+
+
+if __name__ == "__main__":
+    main()

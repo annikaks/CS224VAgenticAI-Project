@@ -1,0 +1,3 @@
+run_dir,strategy,config_name,model,timestamp,num_tasks,avg_accuracy,avg_steps,total_prompt_tokens,total_completion_tokens,total_cost_usd
+react-reset_diverse5_8k_gemini-3.5-flash-lite_20261130_001808,react-reset,diverse5_8k,gemini-3.5-flash-lite,20261130_001808,5,0.0,60.8,3939571,34972,1.2693
+react_diverse5_8k_gemini-3.5-flash-lite_20261130_000405,react,diverse5_8k,gemini-3.5-flash-lite,20261130_000405,5,0.2,41.6,3815262,34566,1.231
