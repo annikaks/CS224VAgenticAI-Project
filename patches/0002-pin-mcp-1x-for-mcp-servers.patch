@@ -1,0 +1,53 @@
+diff --git a/gem/tools/mcp_server/config/pdf_tools.yaml b/gem/tools/mcp_server/config/pdf_tools.yaml
+index 99731e1..41b4373 100644
+--- a/gem/tools/mcp_server/config/pdf_tools.yaml
++++ b/gem/tools/mcp_server/config/pdf_tools.yaml
+@@ -6,6 +6,7 @@ description: PDF manipulation and processing tools
+ execution:
+   command_type: uvx
+   package_name: "pdf-tools-mcp"
++  with: ["mcp<2"]
+ 
+ parameters:
+   workspace_path:
+diff --git a/gem/tools/mcp_server/config/terminal.yaml b/gem/tools/mcp_server/config/terminal.yaml
+index d80b801..8e2b378 100644
+--- a/gem/tools/mcp_server/config/terminal.yaml
++++ b/gem/tools/mcp_server/config/terminal.yaml
+@@ -6,6 +6,7 @@ description: Terminal command execution server with security controls
+ execution:
+   command_type: uvx
+   package_name: "cli-mcp-server"
++  with: ["mcp<2"]
+ 
+ parameters:
+   agent_workspace:
+diff --git a/gem/tools/mcp_server/config_loader.py b/gem/tools/mcp_server/config_loader.py
+index 540c5dc..bf1f21b 100644
+--- a/gem/tools/mcp_server/config_loader.py
++++ b/gem/tools/mcp_server/config_loader.py
+@@ -183,7 +183,10 @@ class ServerConfigLoader:
+         if not package_name:
+             raise ValueError("uvx command_type requires 'package_name' in execution config")
+ 
+-        args = [package_name]
++        # Optional extra requirements, e.g. `with: ["mcp<2"]` to pin a dependency the package
++        # leaves unbounded (uvx otherwise resolves the newest release).
++        args = [arg for req in execution.get("with", []) for arg in ("--with", req)]
++        args.append(package_name)
+         args.extend(self._build_cli_args(config, params))
+ 
+         return "uvx", args
+diff --git a/mcp_convert/pyproject.toml b/mcp_convert/pyproject.toml
+index eb2aafd..86c0d12 100644
+--- a/mcp_convert/pyproject.toml
++++ b/mcp_convert/pyproject.toml
+@@ -6,7 +6,7 @@ authors = [
+     {name = "MCP Convert", email = "mcp@example.com"},
+ ]
+ dependencies = [
+-    "mcp>=1.9.0",
++    "mcp>=1.9.0,<2",
+     "pandas>=1.5.0",
+ ]
+ requires-python = ">=3.12"

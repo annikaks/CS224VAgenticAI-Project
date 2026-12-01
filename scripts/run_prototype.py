@@ -55,6 +55,27 @@ def isolated_environ() -> dict:
     return env
 
 
+def normalize_servers(servers: dict) -> None:
+    """Prepare MCP server specs for Codex, in place.
+
+    Codex starts each server with only the env given here, so pass an explicit minimal one
+    (never the whole parent env: the spec file lands on disk), pin the venv's python (which
+    `loca run` gets from its activated venv), and give no Google Cloud credentials.
+    """
+    base = {k: os.environ[k] for k in ("HOME", "USER", "LANG", "TMPDIR", "SHELL") if k in os.environ}
+    base["PATH"] = f"{LOCA_PY.parent}:{os.environ.get('PATH', '/usr/bin:/bin')}"
+    cloud = no_cloud_env()
+    for spec in servers.values():
+        if spec.get("command") in ("python", "python3"):
+            spec["command"] = str(LOCA_PY)
+        # Under a minimal env uvx resolves the newest mcp (2.x), which these servers can't run on.
+        if spec.get("command") == "uvx" and "--with" not in spec.get("args", []):
+            spec["args"] = ["--with", "mcp<2", *spec.get("args", [])]
+        spec["env"] = {**base, **{k: v for k, v in (spec.get("env") or {}).items()
+                                  if k not in ("GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT", "CLOUDSDK_CORE_PROJECT")},
+                       **cloud}
+
+
 # ------------------------------------------------------------------- one task (LOCA venv)
 
 def run_single(config: Path, index: int, state_dir: Path, context_window: int, wall_clock_s: int) -> None:
@@ -81,22 +102,7 @@ def run_single(config: Path, index: int, state_dir: Path, context_window: int, w
     _, _, prompt, _ = wrapped.reset()
 
     servers = mcp_config["mcpServers"]
-    # Codex starts each MCP server with only the env given here, so pass an explicit minimal
-    # one (never the whole parent env: this file lands on disk) and pin the venv's python,
-    # which `loca run` gets from the activated venv.
-    base = {k: os.environ[k] for k in ("HOME", "USER", "LANG", "TMPDIR", "SHELL") if k in os.environ}
-    base["PATH"] = f"{LOCA_PY.parent}:{os.environ.get('PATH', '/usr/bin:/bin')}"
-    cloud = no_cloud_env()
-    for spec in servers.values():
-        if spec.get("command") in ("python", "python3"):
-            spec["command"] = str(LOCA_PY)
-        # Under this minimal env uvx resolves a fresh environment with the latest mcp (2.x),
-        # which these servers can't run on; pin it on the command itself.
-        if spec.get("command") == "uvx" and "--with" not in spec.get("args", []):
-            spec["args"] = ["--with", "mcp<2", *spec.get("args", [])]
-        spec["env"] = {**base, **{k: v for k, v in (spec.get("env") or {}).items()
-                                  if k not in ("GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT", "CLOUDSDK_CORE_PROJECT")},
-                       **cloud}
+    normalize_servers(servers)
     mcp_file = state_dir / "mcp_servers.json"
     mcp_file.write_text(json.dumps(servers, indent=2))
 
@@ -206,7 +212,8 @@ def main() -> None:
             jobs.append((config, i, sd))
         (rd / "tasks" / "task_mapping.json").write_text(json.dumps(mapping, indent=2))
     print(f"{len(jobs)} prototype tasks to run", flush=True)
-    pre = subprocess.run([str(LOCA_PY), str(ROOT / "scripts" / "check_mcp_servers.py"), *map(str, args.configs)],
+    pre = subprocess.run([str(LOCA_PY), str(ROOT / "scripts" / "check_mcp_servers.py"), "--harness", "prototype",
+                          *map(str, args.configs)],
                          capture_output=True, text=True)
     if pre.returncode != 0:
         sys.exit(f"MCP preflight failed; not running with missing tools:\n{pre.stdout[-3000:]}")

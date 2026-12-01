@@ -26,19 +26,25 @@ silent double-slash 404. `scripts/run_baseline.sh` and `scripts/setup_env.sh` st
 automatically (`"${LOCA_OPENAI_BASE_URL%/}"`), but if you ever call `loca` directly
 instead of through those scripts, strip it yourself.
 
-- **`0002-pin-mcp-1x-for-mcp-convert-servers.patch`**: `mcp_convert/` (the google_cloud,
-  woocommerce, google_sheet, snowflake and calendar servers) requires `mcp>=1.9.0` with no upper
-  bound, and its `uv.lock` is gitignored, so a fresh lock resolves `mcp` 2.x. Its code is
-  written against `mcp` 1.x, so all five servers crash on start (`'Server' object has no
-  attribute 'list_tools'`). The patch pins `mcp<2`; `setup_env.sh` re-locks after applying it.
-- **uvx tools `cli-mcp-server` (terminal) and `pdf-tools-mcp`**: same 2.x problem in their own
-  uv tool environments. `setup_env.sh` installs both with `--with "mcp<2"`.
+- **`0002-pin-mcp-1x-for-mcp-servers.patch`**: pins `mcp<2` for the MCP servers written against
+  `mcp` 1.x, which crash on start under `mcp` 2.x (`'Server' object has no attribute
+  'list_tools'`, `No module named 'mcp.server.fastmcp'`):
+  - `mcp_convert/` (google_cloud, woocommerce, google_sheet, snowflake, calendar) requires
+    `mcp>=1.9.0` with no upper bound and its `uv.lock` is gitignored, so a fresh lock resolves
+    2.x. The patch pins its `pyproject.toml`; `setup_env.sh` re-locks after applying it.
+  - terminal (`cli-mcp-server`) and pdf_tools (`pdf-tools-mcp`) run through `uvx`, and both
+    harnesses start servers with only the spec's env, under which `uvx` ignores a pinned tool
+    install and resolves the newest `mcp`. The patch adds an optional `with:` list to the uvx
+    YAML config (`config_loader.py`) and sets `with: ["mcp<2"]` on both servers.
 
 **These failures were silent.** LOCA-bench's MCP client only logs a warning when a server fails
 to start and runs the agent without its tools. Every baseline run before 2026-12-01 was missing
 the domain tool for 11 of the 15 task types, so those results are invalid (kept under
 `results/_invalid_broken_mcp_tools/` for reference). `scripts/check_mcp_servers.py` now starts
-every server each task needs and fails loudly; `run_remaining_experiment.sh`, `run_prototype.py`
-and `setup_env.sh` all run it first.
+every server each task needs through the real launch path (LOCA-bench's own client, or the
+exact env the prototype runner gives Codex) and fails loudly; `run_remaining_experiment.sh`,
+`run_prototype.py` and `setup_env.sh` all run it first. A first version of the check launched
+servers with the full parent env and passed while the real launch still failed, so it must
+keep mirroring the harness.
 
 If any of these get fixed upstream, drop the corresponding workaround.
