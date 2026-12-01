@@ -77,34 +77,32 @@ CS224VAgenticAI-Project/
 - **Resolved**: running on **Gemini** (budget constraint — only Gemini credit available), via its OpenAI-compatible endpoint (`LOCA_OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`). Key is in a project-root `.env` (gitignored, never commit it). Note `loca run` reads `os.environ` directly and never actually loads `.env` itself (confirmed by reading `inference/run_react.py`'s import order and testing it) — `scripts/run_baseline.sh` and `scripts/setup_env.sh` now source `.env` themselves before invoking `loca`, so always go through those scripts rather than calling `loca` directly.
 - **Fixed model**: `gemini-3.5-flash-lite` ($0.30/$2.50 per 1M input/output tokens). This is the 3rd model we've landed on — see "Free-tier daily quota" below for why. Priced in `pricing/model_pricing.json`, which also documents every model we tried and ruled out along the way.
 - **Context size, capped for budget**: `scripts/run_baseline.sh` now defaults `--max-context-size 32000` and `--max-tokens 4096` (override via env vars `MAX_CONTEXT_SIZE`/`MAX_TOKENS`), instead of `loca run`'s own defaults (128000 / 32768). Reasoning: Gemini's real context window is far larger than any of our task sizes, so leaving `--max-context-size` at a Gemini-scale number would mean the `react` ("ReAct with truncation") baseline's built-in truncation (confirmed in `inference/run_react.py`: it trims oldest assistant/tool messages once `max_context_size` is exceeded, for *every* strategy, not just `react`) almost never fires even at the 256K config — defeating the point of that baseline and inflating cost. Capping it at 32K keeps every call cheap and makes all 4 strategies actually face real context pressure at the 128K/256K configs.
-- **Free-tier daily quota, not dollar budget, turned out to be the real constraint.** Google's Gemini API free tier caps each model at a fixed number of requests/day, *independent of available credit or the $50 budget* (confirmed: having Gemini credit doesn't by itself move a project off "Free Tier" for this quota dimension — that needs billing explicitly enabled). We hit this wall repeatedly on 2026-11-29: `gemini-2.5-flash-lite` → deprecated outright; `gemini-3.1-flash-lite` → 500 req/day, exhausted by a single 15-task `react` run; `gemini-3.5-flash-lite` → same 500/day cap, same result; `gemma-4-31b-it` → not quota-limited but too unreliable (`503 currently experiencing high demand`); `gemini-3-flash-preview` → only 20 req/day. Landed on `gemini-3.5-flash-lite` as the model to stick with (to avoid further model-fragmentation across strategies), **and shrank scope from 15 to 5 task types** (`configs/diverse5_8k.json` / `diverse5_128k.json` — `ApplyPhDEmailS2LEnv`, `ABTestingS2LEnv`, `MachineOperatingS2LEnv`, `PayableInvoiceCheckerS2LEnv`, `WoocommerceStockAlertS2LEnv`, picked for domain diversity, see `scripts/select_task_types.py`) so a full 4-strategy comparison has a chance of fitting inside one day's 500-request window. In practice even that's tight: `react` + `react-reset` alone used nearly the whole window (see Step 2 below), so **expect roughly 2 strategies' worth of real progress per day** on the free tier. `scripts/run_remaining_experiment.sh` automates the whole remaining run sequence unattended: it pre-checks quota before starting, detects the "≥70% of tasks failed instantly with 0 tokens" signature this wall produces and stops cleanly instead of wasting further requests, and skips any (strategy, config) pair that already has valid data so it's safely re-runnable across multiple quota-reset windows.
+- **Free-tier daily quota was a real constraint for a while, now resolved.** Google's Gemini API free tier caps each model at a fixed number of requests/day, independent of the $50 budget. We hit this wall repeatedly on 2026-11-29 across several models (`gemini-2.5-flash-lite` deprecated outright; `gemini-3.1-flash-lite`/`gemini-3.5-flash-lite` capped at 500 req/day; `gemma-4-31b-it` unreliable `503`s; `gemini-3-flash-preview` only 20 req/day), which forced a temporary scope cut to 5 task types (`configs/diverse5_8k.json` / `diverse5_128k.json`, see `scripts/select_task_types.py`) — kept around as an early footnote in `analysis/derisk_summary.csv` but **not** part of the final comparison below. **Billing is now enabled** (as of 2026-11-30/12-01), which removed the free-tier cap entirely, so the full 15-task-type derisking pass below runs on `derisk_8k.json`/`derisk_128k.json` directly. One further wrinkle: Google's "Prepay" billing plan has a fixed credit ceiling even with a card on file (it doesn't auto-recharge unless auto-reload is explicitly turned on) — we hit that too mid-run (`HTTP 402`), contaminating `react-reset`/`ptc`'s first 128K attempt with credit-starvation failures; auto-reload is now on, and the contaminated runs were re-run clean. `scripts/run_remaining_experiment.sh` automates the run sequence unattended, auto-detecting the "run failed instantly" signature (from either cause) and stopping cleanly rather than wasting further spend on broken runs; it's kept as a general safety net even now that both the free-tier and prepay issues are resolved.
 
-**Step 2 — Sanity check (derisking pass)** ⏳ in progress, real data coming in
-- `configs/derisk_8k.json` / `configs/derisk_128k.json` (15 task types × 1 seed) are generated but turned out too expensive per free-tier quota window (see Step 1); `configs/diverse5_8k.json` / `configs/diverse5_128k.json` (5 of the 15 task types) are what we're actually running Experiment 1 on.
-- Real results so far (`gemini-3.5-flash-lite`, `diverse5_8k`, via `scripts/run_remaining_experiment.sh`, see `analysis/derisk_summary.csv`):
+**Step 2 — Sanity check (derisking pass)** ✅ done, real data for all 4 strategies × 2 context sizes
+- Full 15-task-type, 1-seed-each configs (`derisk_8k.json` / `derisk_128k.json`), `gemini-3.5-flash-lite`, via `scripts/run_remaining_experiment.sh` (see `analysis/derisk_summary.csv` for the raw rows):
 
-  | strategy | accuracy | avg steps | total cost |
-  |---|---|---|---|
-  | react | 20.0% | 41.6 | $1.23 |
-  | react-reset | 0.0% | 60.8 | $1.27 |
-  | ptc | — | — | pending (next quota window) |
-  | memory_tool | — | — | pending |
+  | strategy | 8K accuracy | 8K cost | 128K accuracy | 128K cost |
+  |---|---|---|---|---|
+  | react | 40.0% | $3.42 | 6.7% | $1.49 |
+  | react-reset | 6.7% | $1.07 | 0.0% | $2.20 |
+  | ptc | 33.3% | $3.07 | 20.0% | $3.90 |
+  | memory_tool | 33.3% | $6.04 | 13.3% | $2.05 |
 
-  `react-reset` taking *more* steps than plain `react` while scoring worse on this tiny 5-task slice is noteworthy but not yet a real finding — too small a sample (5 tasks, 1 seed) to read into; revisit once `diverse5_128k` and/or the scaled configs add more data points.
-- `ptc` and `memory_tool` on `diverse5_8k`, then all 4 strategies on `diverse5_128k`, are queued — re-run `scripts/run_remaining_experiment.sh gemini-3.5-flash-lite` each time the daily quota resets; it skips whatever's already done.
-- Compare the `react` (no flags) numbers against LOCA-bench's own reported ReAct baseline to confirm the harness/config is wired correctly before trusting larger runs.
+  First real cross-strategy signal: **every strategy's accuracy drops sharply from 8K to 128K** (react 40%→6.7%, ptc 33%→20%, memory_tool 33%→13%; react-reset is already near-zero at both sizes). `ptc` holds up relatively best at 128K. This is still n=15/1 seed, so treat it as a derisking-level signal, not a final finding — the scaled pass (3 seeds) would be needed to say more with confidence.
+- Total project spend so far: **$38.77 of $50** — the scaled pass (`scale_32k`/`scale_256k`, 3 seeds × 15 types each) does not fit in the remaining ~$11 without raising the cap; treat it as a separate budget decision, not assumed-in scope.
+- `react`'s derisk_8k numbers broadly track LOCA-bench's own reported ReAct baseline pattern (meaningfully-above-zero but far from saturated accuracy), consistent with the harness being wired correctly.
 
 **Step 3 — Wrapper scripts** ✅ done
 - `scripts/run_baseline.sh <strategy> <config> <model>`: resolves our 4 baseline names to the right `loca run -s ...` flags, writes output under `results/<strategy>_<config>_<model>_<timestamp>/`.
 - `scripts/run_all_baselines.sh <config> <model>`: loops `react`, `react-reset`, `ptc`, `memory_tool` over one config.
 
-**Step 4 — Scale up**
-- `configs/scale_32k.json` / `configs/scale_256k.json` are generated (15 task types × 3 seeds). Run once derisking numbers look sane: `scripts/run_all_baselines.sh configs/scale_32k.json <model>`, then 256K (budget permitting — LOCA-bench's preset table only formally documents up to 128K even though 256K configs exist and a README line references 256K; watch for errors/timeouts specific to that size).
+**Step 4 — Scale up** ⏳ not started, budget decision pending
+- `configs/scale_32k.json` / `configs/scale_256k.json` are generated (15 task types × 3 seeds), but at $38.77 of $50 already spent on derisking, the remaining ~$11 doesn't comfortably cover either scaled config (each likely costs roughly 3x a derisking config, based on measured per-task costs). Needs an explicit decision to raise the cap before running `scripts/run_remaining_experiment.sh <model> configs/scale_32k.json configs/scale_256k.json`.
 
-**Step 5 — Metrics & cost** ✅ scripts done, untested on real data
-- `analysis/aggregate_results.py`: walks `results/*/results.json`, writes one CSV keyed by (strategy, config, model) with `avg_accuracy`, `avg_steps`, `total_api_tokens`, and `total_cost_usd`.
-- `analysis/compute_cost.py`: sums `prompt_tokens`/`completion_tokens` from every `tasks/**/token_stats.json` and prices them via `pricing/model_pricing.json` — this is the piece `loca run`'s default OpenAI-compatible path never computes itself (confirmed by reading `inference/run_react.py`: no `cost` field is ever written for `react`/`ptc`/`memory_tool`, unlike the separate `run-claude-agent`/`run-claude-api` paths). **The pricing table has placeholder list prices — replace them with whatever your `LOCA_OPENAI_BASE_URL` endpoint actually bills before trusting the $ column.**
-- Both scripts pass a synthetic self-test (fake `results.json`/`token_stats.json`) but haven't run against real LOCA-bench output yet — rerun once Step 2 produces real data, and fix whatever the real directory/JSON shapes break.
+**Step 5 — Metrics & cost** ✅ done, validated against real data
+- `analysis/aggregate_results.py`: walks `results/*/`, computes accuracy/steps straight from `tasks/**/eval.json` (not the run's own possibly-stale `results.json`), writes `analysis/derisk_summary.csv`. Found and fixed a real bug here (2026-12-01): the run-directory name parser assumed strategy names never contain underscores, which silently mis-parsed every `memory_tool_*` run.
+- `analysis/compute_cost.py`: sums `prompt_tokens`/`completion_tokens` from every `tasks/**/token_stats.json` and prices them via `pricing/model_pricing.json` — this is the piece `loca run`'s default OpenAI-compatible path never computes itself. Spot-checked by hand against raw token_stats.json for multiple tasks/runs — matches exactly.
 - Trajectories (`trajectory.json`) are kept under `results/` for every run — needed for the project's next milestone (trace audit / root-causing), so don't prune `results/` once runs exist.
 
 **Step 6 — Writeup**
@@ -113,11 +111,10 @@ CS224VAgenticAI-Project/
 ## 6. Open questions / risks
 
 - **Using Gemini, not whatever model the mentor's prototype itself was evaluated on.** This was a budget call (only Gemini credit available), not a methodology choice — it means our 4-baseline comparison is internally consistent (same model throughout) but may not be directly comparable to the prototype's own reported numbers (81% vs 58%, from a different, unspecified model) without rerunning the prototype on Gemini too, or treating the prototype-vs-baseline comparison as a separate, model-matched run later.
-- **Access to the mentor's prototype harness itself is not yet defined here.** Experiment 1's actual question ("does the lossless prototype outperform these baselines") needs its numbers too, not just the 4 baselines'. Confirm with Vidya/Yucheng whether it's a strategy we can select via `loca` directly, a separate codebase, or an API endpoint, and what access/keys it needs.
+- **Prototype access is now in progress (separate track, not this repo's main branch).** Turned out to be a binary-release CLI (`ours`, wrapping OpenAI Codex / `gpt-6.1-terra`) from `Yucheng-Jiang/context-management-codex-integration-release`, billed through a personal ChatGPT/Codex plan rather than the Gemini key — a separate cost pool from the $50 cap tracked here. Being worked on in a separate git worktree/session; `external/loca-bench`'s existing `run_claude_agent.py` (MCP-server-based agent path) looks like the right integration template, pending the CLI actually being installed and its flags confirmed.
 - **256K context**: LOCA-bench's documented preset table tops out at 128K even though its README text and our experiment doc both mention 256K — confirm a 256K config exists/works before planning around it; budget for it explicitly (token costs likely dominate run cost at this size).
 - **Cost ≠ built into LOCA-bench** — `compute_cost.py`'s pricing table needs to stay current with whatever provider pricing is active when runs happen; stale pricing silently skews the $ comparison.
-- **Timeline**: per the weekly plan, Nov 30 is "run final tests, write analysis" and Dec 2 is presentation day — Steps 1–4 above should be done well before Nov 30 to leave time for Step 5/6 and for the root-cause-analysis work that depends on these traces.
-- **Free-tier quota cadence likely conflicts with the Nov 30 deadline.** At ~2 strategies' worth of progress per day (see Step 1), `diverse5_8k` alone needs ~2 days, `diverse5_128k` a further 1-2, before any scaling pass. If Nov 30 is firm, enabling paid billing on the Gemini project is the one lever that removes the 500/day cap and would very likely let the whole remaining run finish in a single sitting instead of over most of a week.
+- **Timeline**: per the weekly plan, Nov 30 is "run final tests, write analysis" and Dec 2 is presentation day. The baseline derisking pass (Step 2) finished 2026-12-01; the scaling pass (Step 4) is not started and budget-gated.
 
 ## 7. Quickstart
 
@@ -132,16 +129,16 @@ git submodule update --init external/loca-bench   # only needed once, e.g. after
 bash scripts/setup_env.sh    # venv + deps; confirms the keys above are visible
 
 MODEL=gemini-3.5-flash-lite
-# Runs whatever's left of react/react-reset/ptc/memory_tool x diverse5_8k/128k,
-# stopping cleanly if the free-tier daily quota (500 req/day) runs out, and
-# skipping anything already completed -- safe to just re-run this every day
-# until it finishes.
-bash scripts/run_remaining_experiment.sh "$MODEL"
+# Runs whatever's left of react/react-reset/ptc/memory_tool over the given
+# configs, stopping cleanly if a run fails instantly across most tasks
+# (covers both the old free-tier quota wall and prepay-credit depletion --
+# both resolved now that billing + auto-reload are on, kept as a safety net),
+# and skipping anything already completed -- safe to just re-run.
+bash scripts/run_remaining_experiment.sh "$MODEL" configs/derisk_8k.json configs/derisk_128k.json
 cd analysis && python3 aggregate_results.py ../results/ --out derisk_summary.csv && cd ..
 
-# once derisking numbers look sane (and quota/budget allow):
-bash scripts/run_all_baselines.sh configs/scale_32k.json "$MODEL"
-bash scripts/run_all_baselines.sh configs/scale_256k.json "$MODEL"
+# scaling pass -- budget decision pending, see README Step 4 (not started):
+bash scripts/run_remaining_experiment.sh "$MODEL" configs/scale_32k.json configs/scale_256k.json
 ```
 
 `MODEL` must have an entry in `pricing/model_pricing.json` or `aggregate_results.py` will leave `total_cost_usd` blank for that run (accuracy/token columns are unaffected). `--max-context-size`/`--max-tokens` default to a budget-capped 32000/4096 (see `scripts/run_baseline.sh`); override with the `MAX_CONTEXT_SIZE`/`MAX_TOKENS` env vars if needed.
