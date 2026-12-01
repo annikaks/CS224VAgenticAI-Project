@@ -33,33 +33,28 @@ def compute_cost(run_dir: Path, model: str, pricing: dict) -> dict:
             f"No pricing entry for model '{model}' in {PRICING_PATH}. Add one before trusting cost numbers."
         )
     rates = pricing[model]
-    per_task = defaultdict(lambda: {"prompt_tokens": 0, "completion_tokens": 0})
+    # Cached prompt tokens (the prototype's Codex requests reuse a cached prefix) bill at the
+    # cheaper cached-input rate; prompt_tokens includes them. The Gemini baseline runs report 0.
+    cached_rate = rates.get("cached_input_per_1m", rates["input_per_1m"])
+
+    def cost(v: dict) -> float:
+        uncached = v["prompt_tokens"] - v["cached_tokens"]
+        return (uncached * rates["input_per_1m"] + v["cached_tokens"] * cached_rate
+                + v["completion_tokens"] * rates["output_per_1m"]) / 1_000_000
+
+    per_task = defaultdict(lambda: {"prompt_tokens": 0, "cached_tokens": 0, "completion_tokens": 0})
     for task_type, entry in iter_token_stats(run_dir):
         per_task[task_type]["prompt_tokens"] += entry.get("prompt_tokens", 0)
+        per_task[task_type]["cached_tokens"] += entry.get("cached_tokens", entry.get("prompt_cache_hit_tokens", 0))
         per_task[task_type]["completion_tokens"] += entry.get("completion_tokens", 0)
 
-    total_prompt = sum(v["prompt_tokens"] for v in per_task.values())
-    total_completion = sum(v["completion_tokens"] for v in per_task.values())
-    total_cost = (
-        total_prompt / 1_000_000 * rates["input_per_1m"]
-        + total_completion / 1_000_000 * rates["output_per_1m"]
-    )
     return {
         "model": model,
-        "total_prompt_tokens": total_prompt,
-        "total_completion_tokens": total_completion,
-        "total_cost_usd": round(total_cost, 4),
-        "per_task": {
-            k: {
-                **v,
-                "cost_usd": round(
-                    v["prompt_tokens"] / 1_000_000 * rates["input_per_1m"]
-                    + v["completion_tokens"] / 1_000_000 * rates["output_per_1m"],
-                    4,
-                ),
-            }
-            for k, v in per_task.items()
-        },
+        "total_prompt_tokens": sum(v["prompt_tokens"] for v in per_task.values()),
+        "total_cached_tokens": sum(v["cached_tokens"] for v in per_task.values()),
+        "total_completion_tokens": sum(v["completion_tokens"] for v in per_task.values()),
+        "total_cost_usd": round(sum(cost(v) for v in per_task.values()), 4),
+        "per_task": {k: {**v, "cost_usd": round(cost(v), 4)} for k, v in per_task.items()},
     }
 
 

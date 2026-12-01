@@ -43,17 +43,30 @@ def parse_run_dir_name(name: str) -> dict:
     return {"strategy": strategy, "config_name": config_name, "model": model, "timestamp": timestamp}
 
 
-def summarize_from_evals(run_dir: Path) -> dict:
-    accuracies, steps_list = [], []
+def load_answer_key_reads(results_dir: Path) -> set:
+    """(run_dir, task, state) of runs that read their task's answer key (see integrity.py)."""
+    path = results_dir / "_audit" / "integrity.jsonl"
+    if not path.exists():
+        return set()
+    return {(r["run_dir"], r["task"], r["state"])
+            for r in map(json.loads, path.read_text().splitlines()) if r["answer_key_read"]}
+
+
+def summarize_from_evals(run_dir: Path, answer_key_reads: set = frozenset()) -> dict:
+    accuracies, clean, steps_list = [], [], []
     for eval_file in (run_dir / "tasks").rglob("eval.json"):
         data = json.loads(eval_file.read_text())
         if data.get("accuracy") is not None:
             accuracies.append(data["accuracy"])
+            key = (run_dir.name, eval_file.parent.parent.name, eval_file.parent.name)
+            clean.append(0.0 if key in answer_key_reads else data["accuracy"])
         if data.get("steps") is not None:
             steps_list.append(data["steps"])
     return {
         "num_tasks": len(accuracies),
         "avg_accuracy": round(sum(accuracies) / len(accuracies), 4) if accuracies else None,
+        # Passes that read the task's answer key count as failures here.
+        "clean_accuracy": round(sum(clean) / len(clean), 4) if clean else None,
         "avg_steps": round(sum(steps_list) / len(steps_list), 2) if steps_list else None,
     }
 
@@ -79,13 +92,15 @@ def main() -> None:
     args = parser.parse_args()
 
     pricing = load_pricing()
+    answer_key_reads = load_answer_key_reads(args.results_dir)
     rows = []
     for run_dir in sorted(args.results_dir.iterdir()):
         if not run_dir.is_dir() or not (run_dir / "tasks").is_dir():
             continue
 
         meta = parse_run_dir_name(run_dir.name)
-        row = {"run_dir": run_dir.name, **meta, **summarize_from_evals(run_dir), **summarize_peak_tokens(run_dir)}
+        row = {"run_dir": run_dir.name, **meta, **summarize_from_evals(run_dir, answer_key_reads),
+               **summarize_peak_tokens(run_dir)}
 
         try:
             cost = compute_cost(run_dir, meta["model"], pricing)
@@ -103,7 +118,7 @@ def main() -> None:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     fieldnames = [
         "run_dir", "strategy", "config_name", "model", "timestamp", "num_tasks",
-        "avg_accuracy", "avg_steps", "avg_peak_tokens", "max_peak_tokens",
+        "avg_accuracy", "clean_accuracy", "avg_steps", "avg_peak_tokens", "max_peak_tokens",
         "total_prompt_tokens", "total_completion_tokens", "total_cost_usd",
     ]
     with args.out.open("w", newline="") as f:

@@ -52,6 +52,17 @@ fi
 LOCA_OPENAI_BASE_URL="${LOCA_OPENAI_BASE_URL%/}"
 export LOCA_OPENAI_BASE_URL
 
+# LOCA-bench's python_execute tool runs agent-written code unsandboxed on this machine, and
+# agents reach for the host's real gcloud/gsutil/bq instead of the task's mock cloud tools.
+# Before 2026-12-01 that hit the operator's real, logged-in Google Cloud account (real log
+# writes, a real bucket upload). Give every agent process an empty gcloud config dir and no
+# application-default credentials, so those CLIs and Google client libraries have no account.
+CLOUDSDK_CONFIG="$(mktemp -d -t loca_no_gcloud)"
+export CLOUDSDK_CONFIG
+export CLOUDSDK_CORE_DISABLE_PROMPTS=1
+export BOTO_CONFIG=/dev/null
+unset GOOGLE_APPLICATION_CREDENTIALS GOOGLE_CLOUD_PROJECT CLOUDSDK_CORE_PROJECT
+
 if [[ ! -f "$CONFIG" ]]; then
   echo "Config not found: $CONFIG" >&2
   exit 1
