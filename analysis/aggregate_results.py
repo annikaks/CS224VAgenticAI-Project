@@ -20,7 +20,7 @@ from pathlib import Path
 from compute_cost import compute_cost, load_pricing
 
 
-KNOWN_STRATEGIES = ["memory_tool", "react-reset", "react", "ptc"]  # longest/most-specific first
+KNOWN_STRATEGIES = ["memory_tool", "react-reset", "react", "ptc", "prototype"]  # longest/most-specific first
 
 
 def parse_run_dir_name(name: str) -> dict:
@@ -58,6 +58,20 @@ def summarize_from_evals(run_dir: Path) -> dict:
     }
 
 
+def summarize_peak_tokens(run_dir: Path) -> dict:
+    # Peak tokens = the largest single model call in a task (prompt + completion): the most
+    # context the model had to hold at once. Experiment 1 reports it alongside accuracy and $.
+    peaks = []
+    for stats_file in (run_dir / "tasks").rglob("token_stats.json"):
+        entries = json.loads(stats_file.read_text()).get("usage_tracking", [])
+        if entries:
+            peaks.append(max(e.get("prompt_tokens", 0) + e.get("completion_tokens", 0) for e in entries))
+    return {
+        "avg_peak_tokens": round(sum(peaks) / len(peaks)) if peaks else None,
+        "max_peak_tokens": max(peaks) if peaks else None,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results_dir", type=Path, help="Directory containing one subdir per loca run (default: results/)")
@@ -71,7 +85,7 @@ def main() -> None:
             continue
 
         meta = parse_run_dir_name(run_dir.name)
-        row = {"run_dir": run_dir.name, **meta, **summarize_from_evals(run_dir)}
+        row = {"run_dir": run_dir.name, **meta, **summarize_from_evals(run_dir), **summarize_peak_tokens(run_dir)}
 
         try:
             cost = compute_cost(run_dir, meta["model"], pricing)
@@ -89,7 +103,8 @@ def main() -> None:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     fieldnames = [
         "run_dir", "strategy", "config_name", "model", "timestamp", "num_tasks",
-        "avg_accuracy", "avg_steps", "total_prompt_tokens", "total_completion_tokens", "total_cost_usd",
+        "avg_accuracy", "avg_steps", "avg_peak_tokens", "max_peak_tokens",
+        "total_prompt_tokens", "total_completion_tokens", "total_cost_usd",
     ]
     with args.out.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
