@@ -49,6 +49,9 @@ def isolated_environ() -> dict:
     env = {k: v for k, v in os.environ.items()
            if k not in ("GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT", "CLOUDSDK_CORE_PROJECT")}
     env.update(no_cloud_env())
+    # LOCA-bench's own MCP client (used for task setup) launches servers as plain `python`,
+    # which `loca run` resolves from its activated venv.
+    env["PATH"] = f"{LOCA_PY.parent}:{env.get('PATH', '/usr/bin:/bin')}"
     return env
 
 
@@ -87,6 +90,10 @@ def run_single(config: Path, index: int, state_dir: Path, context_window: int, w
     for spec in servers.values():
         if spec.get("command") in ("python", "python3"):
             spec["command"] = str(LOCA_PY)
+        # Under this minimal env uvx resolves a fresh environment with the latest mcp (2.x),
+        # which these servers can't run on; pin it on the command itself.
+        if spec.get("command") == "uvx" and "--with" not in spec.get("args", []):
+            spec["args"] = ["--with", "mcp<2", *spec.get("args", [])]
         spec["env"] = {**base, **{k: v for k, v in (spec.get("env") or {}).items()
                                   if k not in ("GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT", "CLOUDSDK_CORE_PROJECT")},
                        **cloud}
