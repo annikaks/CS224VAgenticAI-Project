@@ -57,6 +57,14 @@ if ! check_quota_available; then
   exit 3
 fi
 
+# LOCA-bench's client silently drops any MCP server that fails to start, so refuse to run
+# unless every server these configs need actually serves tools.
+if ! "$ROOT/external/loca-bench/.venv/bin/python3" "$ROOT/scripts/check_mcp_servers.py" "${CONFIGS[@]}" > "$LOG_DIR/mcp_preflight.log" 2>&1; then
+  echo "!!! MCP preflight failed -- see $LOG_DIR/mcp_preflight.log. Not running with missing tools."
+  exit 4
+fi
+echo "=== MCP preflight: all servers up ==="
+
 # Returns 0 (quota appears dead) if >=70% of the run's tasks show the
 # "failed on step 1 with 0 tokens, last message is the retry-exhaustion error"
 # signature we've seen 3 times now (gemini-3.1-flash-lite, gemini-3.5-flash-lite,

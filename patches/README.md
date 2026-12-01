@@ -26,4 +26,19 @@ silent double-slash 404. `scripts/run_baseline.sh` and `scripts/setup_env.sh` st
 automatically (`"${LOCA_OPENAI_BASE_URL%/}"`), but if you ever call `loca` directly
 instead of through those scripts, strip it yourself.
 
+- **`0002-pin-mcp-1x-for-mcp-convert-servers.patch`**: `mcp_convert/` (the google_cloud,
+  woocommerce, google_sheet, snowflake and calendar servers) requires `mcp>=1.9.0` with no upper
+  bound, and its `uv.lock` is gitignored, so a fresh lock resolves `mcp` 2.x. Its code is
+  written against `mcp` 1.x, so all five servers crash on start (`'Server' object has no
+  attribute 'list_tools'`). The patch pins `mcp<2`; `setup_env.sh` re-locks after applying it.
+- **uvx tools `cli-mcp-server` (terminal) and `pdf-tools-mcp`**: same 2.x problem in their own
+  uv tool environments. `setup_env.sh` installs both with `--with "mcp<2"`.
+
+**These failures were silent.** LOCA-bench's MCP client only logs a warning when a server fails
+to start and runs the agent without its tools. Every baseline run before 2026-12-01 was missing
+the domain tool for 11 of the 15 task types, so those results are invalid (kept under
+`results/_invalid_broken_mcp_tools/` for reference). `scripts/check_mcp_servers.py` now starts
+every server each task needs and fails loudly; `run_remaining_experiment.sh`, `run_prototype.py`
+and `setup_env.sh` all run it first.
+
 If any of these get fixed upstream, drop the corresponding workaround.

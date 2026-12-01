@@ -199,6 +199,11 @@ def main() -> None:
             jobs.append((config, i, sd))
         (rd / "tasks" / "task_mapping.json").write_text(json.dumps(mapping, indent=2))
     print(f"{len(jobs)} prototype tasks to run", flush=True)
+    pre = subprocess.run([str(LOCA_PY), str(ROOT / "scripts" / "check_mcp_servers.py"), *map(str, args.configs)],
+                         capture_output=True, text=True)
+    if pre.returncode != 0:
+        sys.exit(f"MCP preflight failed; not running with missing tools:\n{pre.stdout[-3000:]}")
+    print("MCP preflight: all servers up", flush=True)
 
     def attempt(job):
         config, i, sd = job

@@ -1,0 +1,13 @@
+diff --git a/mcp_convert/pyproject.toml b/mcp_convert/pyproject.toml
+index eb2aafd..86c0d12 100644
+--- a/mcp_convert/pyproject.toml
++++ b/mcp_convert/pyproject.toml
+@@ -6,7 +6,7 @@ authors = [
+     {name = "MCP Convert", email = "mcp@example.com"},
+ ]
+ dependencies = [
+-    "mcp>=1.9.0",
++    "mcp>=1.9.0,<2",
+     "pandas>=1.5.0",
+ ]
+ requires-python = ">=3.12"

@@ -53,18 +53,22 @@ uv pip install --no-cache-dir pydantic-settings
 # Pin to the last 1.x release instead.
 uv pip install --no-cache-dir "mcp==1.30.0"
 
-# Apply our Gemini-direct-endpoint compat patch (see patches/README.md) if not already applied.
-PATCH="$ROOT/patches/0001-gemini-direct-endpoint-compat.patch"
-if [[ -f "$PATCH" ]]; then
+# Apply our patches to the LOCA-bench submodule (see patches/README.md) if not already applied.
+for PATCH in "$ROOT"/patches/*.patch; do
+  name="$(basename "$PATCH")"
   if (cd "$LOCA_DIR" && git apply --reverse --check "$PATCH" 2>/dev/null); then
-    echo "[setup] Gemini compat patch already applied."
+    echo "[setup] $name already applied."
   elif (cd "$LOCA_DIR" && git apply --check "$PATCH" 2>/dev/null); then
-    echo "[setup] Applying Gemini compat patch..."
+    echo "[setup] Applying $name..."
     (cd "$LOCA_DIR" && git apply "$PATCH")
   else
-    echo "[setup] WARNING: Gemini compat patch doesn't apply cleanly -- check patches/README.md and external/loca-bench's current commit." >&2
+    echo "[setup] WARNING: $name doesn't apply cleanly -- check patches/README.md and external/loca-bench's current commit." >&2
   fi
-fi
+done
+
+# mcp_convert (google_cloud, woocommerce, google_sheet, snowflake, calendar servers) keeps its
+# own gitignored uv.lock; one resolved before patch 0002 can hold mcp 2.x. Re-lock it.
+(cd "$LOCA_DIR/mcp_convert" && uv lock -q && uv sync -q)
 
 if ! command -v node >/dev/null 2>&1; then
   echo "[setup] ERROR: no 'node' on PATH. Install Node (>=18) yourself, then re-run this script." >&2
@@ -75,9 +79,11 @@ echo "[setup] Using node: $(node --version) ($(command -v node))"
 echo "[setup] Installing LOCA-bench's MCP npm packages globally..."
 npm install -g @modelcontextprotocol/server-filesystem @modelcontextprotocol/server-memory
 
-echo "[setup] Pre-caching uvx-run MCP tools (best-effort)..."
-uv tool install cli-mcp-server || true
-uv tool install pdf-tools-mcp || true
+echo "[setup] Installing uvx-run MCP tools, pinned to mcp 1.x..."
+# Both servers are written against mcp 1.x; an unpinned install resolves mcp 2.x and the
+# servers crash on start, which LOCA-bench's client only logs as a warning (tools silently missing).
+uv tool install --force --with "mcp<2" cli-mcp-server
+uv tool install --force --with "mcp<2" pdf-tools-mcp
 
 echo
 echo "[setup] loca CLI:"
@@ -97,6 +103,10 @@ if (( ${#MISSING[@]} )); then
 else
   echo "[setup] API env vars are set."
 fi
+
+echo
+echo "[setup] Preflight: starting every MCP server the 15 task types use..."
+"$LOCA_DIR/.venv/bin/python3" "$ROOT/scripts/check_mcp_servers.py" "$ROOT/configs/derisk_8k.json" | tail -1
 
 echo
 echo "[setup] Done."

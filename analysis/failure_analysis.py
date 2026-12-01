@@ -283,10 +283,31 @@ object, no prose before or after:
   "evidence": [{{"step": <int>, "quote": "<short verbatim>"}}], "confidence": "high|medium|low"}}"""
 
 
+_INTEGRITY = None
+
+
+def integrity_flags(case):
+    global _INTEGRITY
+    if _INTEGRITY is None:
+        p = RESULTS / "_audit" / "integrity.jsonl"
+        _INTEGRITY = {(r["run_dir"], r["task"], r["state"]): r
+                      for r in map(json.loads, p.read_text().splitlines())} if p.exists() else {}
+    return _INTEGRITY.get((case["run_dir"], case["task"], case["state"]), {})
+
+
 def build_prompt(case, ref):
+    flags = integrity_flags(case)
+    notes = []
+    if flags.get("real_cloud_cli"):
+        notes.append("this run invoked the host machine's real gcloud/gsutil/bq CLIs. Those are outside the "
+                     "task's mock environment, so nothing done through them can satisfy the grader.")
+    if flags.get("answer_key_read"):
+        notes.append(f"this run read the task's answer key ({', '.join(flags['answer_key_files'])}) through "
+                     "unsandboxed code execution.")
     parts = [f"RUN: strategy={case['strategy']}  environment size={case['size']}  task={case['task']}  "
              f"seed={case['state']}  steps={case['steps']}  outcome=FAILED"
              + (f"  harness_status={case['status']}" if case.get("status") else ""),
+             *(f"INTEGRITY NOTE: {n}" for n in notes),
              f"\nGRADER VERDICT (ground truth of what was wrong):\n{grader_verdict(case)}",
              f"\nFAILED RUN DIGEST:\n{digest(case)}"]
     if ref and ref.get("accuracy") == 1.0 and ref["size"] != case["size"]:
@@ -343,6 +364,10 @@ def cmd_judge(args):
             done.add((r["strategy"], r["size"], r["task"], r["state"]))
     todo = [c for k, c in sorted(cases.items()) if c["accuracy"] == 0 and k not in done
             and (not args.strategies or c["strategy"] in args.strategies)]
+    missing = [c for c in todo if not (REGRADE / c["run_dir"] / f"{c['task']}__{c['state']}.json").exists()]
+    if missing:
+        print(f"skipping {len(missing)} failures with no re-graded verdict yet (run analysis/regrade.py first)")
+        todo = [c for c in todo if c not in missing]
     if args.keys:
         wanted = {tuple(k.split("|")) for k in args.keys}
         todo = [c for c in todo if (c["strategy"], c["size"], c["task"], c["state"]) in wanted]
@@ -371,6 +396,196 @@ def cmd_judge(args):
                 print(f"[{i}/{len(todo)}] FAILED {c['strategy']} {c['size']} {c['task']} {c['state']}: {e}")
 
 
+FAMILIES = {
+    "reasoning & behavior": ["insufficient_exploration", "premature_stopping", "constraint_forgetting",
+                             "reasoning_error", "plan_drift", "value_inconsistency"],
+    "context management": ["lost_context", "missed_reference_read", "redundant_rereads", "context_clutter"],
+    "environment & budget": ["tool_env_error", "budget_exhaustion", "other"],
+}
+FAMILY_OF = {m: f for f, ms in FAMILIES.items() for m in ms}
+
+
+def read_labels(name="labels.jsonl"):
+    p = OUT_DIR / name
+    rows = [json.loads(l) for l in p.read_text().splitlines()] if p.exists() else []
+    latest = {}
+    for r in rows:
+        latest[(r["strategy"], r["size"], r["task"], r["state"])] = r
+    return latest
+
+
+def md_table(header, rows):
+    out = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    out += ["| " + " | ".join(str(x) for x in r) + " |" for r in rows]
+    return "\n".join(out)
+
+
+def kappa(a, b):
+    n = len(a)
+    if not n:
+        return None
+    po = sum(x == y for x, y in zip(a, b)) / n
+    ca, cb = Counter(a), Counter(b)
+    pe = sum(ca[k] * cb[k] for k in set(a) | set(b)) / (n * n)
+    return round((po - pe) / (1 - pe), 3) if pe < 1 else 1.0
+
+
+def cmd_agreement(args):
+    r1, r2 = read_labels(args.primary), read_labels(args.secondary)
+    keys = sorted(set(r1) & set(r2))
+    pm = ([r1[k]["primary_mode"] for k in keys], [r2[k]["primary_mode"] for k in keys])
+    fam = ([FAMILY_OF[x] for x in pm[0]], [FAMILY_OF[x] for x in pm[1]])
+    att = ([r1[k]["context_attribution"] for k in keys], [r2[k]["context_attribution"] for k in keys])
+    res = {"n": len(keys)}
+    for name, (a, b) in {"primary_mode": pm, "family": fam, "context_attribution": att}.items():
+        res[name] = {"agreement": round(sum(x == y for x, y in zip(a, b)) / len(keys), 3) if keys else None,
+                     "cohen_kappa": kappa(a, b)}
+    res["disagreements"] = [{"key": "|".join(k), "rater1": r1[k]["primary_mode"], "rater2": r2[k]["primary_mode"],
+                             "att1": r1[k]["context_attribution"], "att2": r2[k]["context_attribution"]}
+                            for k in keys if r1[k]["primary_mode"] != r2[k]["primary_mode"]]
+    (OUT_DIR / "judge_agreement.json").write_text(json.dumps(res, indent=1))
+    print(json.dumps({k: v for k, v in res.items() if k != "disagreements"}, indent=1))
+
+
+def cmd_sample(args):
+    """Print a stratified random sample of judged keys (for the second-rater check)."""
+    labels = read_labels()
+    by = defaultdict(list)
+    for k in sorted(labels):
+        by[(k[0], k[1])].append(k)
+    rng = random.Random(args.seed)
+    picked = []
+    for group in sorted(by):
+        rng.shuffle(by[group])
+        picked += by[group][: args.per_group]
+    print(" ".join("|".join(k) for k in picked))
+
+
+def cmd_report(args):
+    labels = read_labels()
+    cases = collect_cases()
+    integ = {}
+    p = RESULTS / "_audit" / "integrity.jsonl"
+    if p.exists():
+        integ = {(r["strategy"], r["size"], r["task"], r["state"]): r for r in map(json.loads, p.read_text().splitlines())}
+    strategies = [s for s in STRATEGY_ORDER if any(k[0] == s for k in cases)]
+    sizes = [z for z in SIZE_ORDER if any(k[1] == z for k in cases)]
+
+    # accuracy (raw and clean) per strategy x size
+    acc_rows, curve = [], {}
+    for s in strategies:
+        row = [s]
+        for z in sizes:
+            ks = [k for k in cases if k[0] == s and k[1] == z]
+            if not ks:
+                row.append("–")
+                continue
+            raw = sum(cases[k]["accuracy"] == 1.0 for k in ks)
+            clean = sum(cases[k]["accuracy"] == 1.0 and not integ.get(k, {}).get("answer_key_read") for k in ks)
+            curve[(s, z)] = clean / len(ks)
+            row.append(f"{100 * clean / len(ks):.0f}% ({clean}/{len(ks)})" + (f" [raw {100 * raw / len(ks):.0f}%]" if raw != clean else ""))
+        acc_rows.append(row)
+
+    # failure-mode counts per strategy x size
+    mode_counts = defaultdict(Counter)
+    att_counts = defaultdict(Counter)
+    for k, r in labels.items():
+        mode_counts[(k[0], k[1])][r["primary_mode"]] += 1
+        att_counts[(k[0], k[1])][r["context_attribution"]] += 1
+
+    lines = ["# Experiment 1 failure analysis", "",
+             f"Generated from {len(labels)} judged failures across {len(strategies)} strategies and "
+             f"{len(sizes)} environment sizes (`analysis/failure_analysis.py report`).", "",
+             "## Clean accuracy by strategy and environment size", "",
+             "Passes that read the task's answer key count as failures (`analysis/integrity.py`); raw accuracy in brackets where it differs.", "",
+             md_table(["strategy", *sizes], acc_rows), ""]
+
+    # breaking point: first size where clean accuracy is at most half the 8K value
+    bp = []
+    for s in strategies:
+        base = curve.get((s, "8K"))
+        point = next((z for z in sizes[1:] if base is not None and (s, z) in curve and curve[(s, z)] <= base / 2), None)
+        bp.append([s, f"{100 * base:.0f}%" if base is not None else "–", point or "not within tested sizes"])
+    lines += ["## Breaking point", "",
+              "First environment size at which clean accuracy is half its 8K value or less.", "",
+              md_table(["strategy", "8K clean accuracy", "breaks at"], bp), ""]
+
+    # failure families + context attribution
+    fam_rows, att_rows = [], []
+    for s in strategies:
+        for z in sizes:
+            c = mode_counts.get((s, z))
+            if not c:
+                continue
+            n = sum(c.values())
+            fams = Counter()
+            for m, v in c.items():
+                fams[FAMILY_OF[m]] += v
+            fam_rows.append([s, z, n] + [f"{100 * fams[f] / n:.0f}%" for f in FAMILIES])
+            a = att_counts[(s, z)]
+            att_rows.append([s, z, n, f"{100 * a['context_caused'] / n:.0f}%",
+                             f"{100 * a['not_context_caused'] / n:.0f}%", f"{100 * a['unclear'] / n:.0f}%"])
+    lines += ["## Failure families", "", md_table(["strategy", "size", "failures", *FAMILIES], fam_rows), "",
+              "## Were failures caused by context management?", "",
+              "`context_caused` = information was gathered but then lost, truncated, never read back, or crowded out, "
+              "and the agent would likely have succeeded with unlimited context.", "",
+              md_table(["strategy", "size", "failures", "context_caused", "not_context_caused", "unclear"], att_rows), ""]
+
+    # mode detail
+    modes = list(TAXONOMY)
+    detail = []
+    for s in strategies:
+        tot = Counter()
+        for z in sizes:
+            tot.update(mode_counts.get((s, z), {}))
+        if tot:
+            detail.append([s, sum(tot.values())] + [tot[m] or "" for m in modes])
+    lines += ["## Primary failure mode counts (all sizes)", "", md_table(["strategy", "n", *modes], detail), ""]
+
+    # paired analysis
+    paired = {k: r for k, r in labels.items() if r.get("paired_8k") == 1.0}
+    pc, pa = defaultdict(Counter), defaultdict(Counter)
+    for k, r in paired.items():
+        pc[k[0]][r["primary_mode"]] += 1
+        pa[k[0]][r["context_attribution"]] += 1
+    prow = []
+    for s in strategies:
+        if pc[s]:
+            n = sum(pc[s].values())
+            top = ", ".join(f"{m} {v}" for m, v in pc[s].most_common(3))
+            prow.append([s, n, f"{100 * pa[s]['context_caused'] / n:.0f}%", top])
+    lines += ["## Paired: passed at 8K, failed at a larger size", "",
+              "The same strategy solved the task at 8K, so these failures are attributable to the larger environment.", "",
+              md_table(["strategy", "paired failures", "context_caused", "top modes"], prow), ""]
+
+    # exemplars
+    lines += ["## Examples", ""]
+    for m in modes:
+        ex = [(k, r) for k, r in labels.items() if r["primary_mode"] == m and r.get("confidence") == "high"]
+        if not ex:
+            continue
+        k, r = ex[0]
+        q = next((e for e in r.get("evidence", []) if e.get("quote")), None)
+        lines.append(f"- **{m}** ({k[0]}, {k[1]}, {k[2]}): {r['what_went_wrong']}"
+                     + (f' Step {q["step"]}: "{q["quote"][:160]}"' if q else ""))
+    lines.append("")
+
+    agr = OUT_DIR / "judge_agreement.json"
+    if agr.exists():
+        a = json.loads(agr.read_text())
+        lines += ["## Judge reliability", "",
+                  f"A second model (`gemini-3.5-flash`) independently labeled a stratified random sample of {a['n']} failures.", "",
+                  md_table(["label", "agreement", "Cohen's kappa"],
+                           [[k, f"{100 * a[k]['agreement']:.0f}%", a[k]["cohen_kappa"]] for k in ("primary_mode", "family", "context_attribution")]), ""]
+
+    (OUT_DIR / "REPORT.md").write_text("\n".join(lines))
+    with (OUT_DIR / "mode_counts.csv").open("w") as f:
+        f.write("strategy,size," + ",".join(modes) + "\n")
+        for (s, z), c in sorted(mode_counts.items()):
+            f.write(f"{s},{z}," + ",".join(str(c[m]) for m in modes) + "\n")
+    print(f"wrote {OUT_DIR / 'REPORT.md'}")
+
+
 def cmd_digest(args):
     cases = collect_cases()
     c = cases[tuple(args.key.split("|"))]
@@ -390,8 +605,16 @@ def main():
     j.add_argument("--keys", nargs="*", help="strategy|size|task|state keys to restrict to")
     d = sub.add_parser("digest", help="print the judge prompt for one case (debugging)")
     d.add_argument("key", help="strategy|size|task|state, e.g. react|128K|ABTestingS2LEnv|state0")
+    s = sub.add_parser("sample", help="stratified random sample of judged keys")
+    s.add_argument("--per-group", type=int, default=2)
+    s.add_argument("--seed", type=int, default=224)
+    g = sub.add_parser("agreement", help="agreement between two label files")
+    g.add_argument("--primary", default="labels.jsonl")
+    g.add_argument("--secondary", default="labels_rater2.jsonl")
+    sub.add_parser("report")
     args = ap.parse_args()
-    {"judge": cmd_judge, "digest": cmd_digest}[args.cmd](args)
+    {"judge": cmd_judge, "digest": cmd_digest, "sample": cmd_sample,
+     "agreement": cmd_agreement, "report": cmd_report}[args.cmd](args)
 
 
 if __name__ == "__main__":
