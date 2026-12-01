@@ -23,6 +23,7 @@ Usage (system python is fine for the driver; tasks run under LOCA-bench's venv):
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -150,7 +151,12 @@ def run_single(config: Path, index: int, state_dir: Path, context_window: int, w
                           "completion_tokens": u.get("output_tokens", 0), "total_tokens": u.get("total_tokens", 0)})
     (state_dir / "token_stats.json").write_text(json.dumps({"usage_tracking": usage}, indent=1))
 
-    if exit_reason in INFRA_FAILURES:
+    # Codex reports provider-side outages ("Selected model is at capacity") as a failed turn;
+    # those are infrastructure failures, not the agent's.
+    if exit_reason == "failed" and re.search(r"at capacity|overloaded|temporarily unavailable|rate.?limit",
+                                             str(run_json.get("exit_detail") or ""), re.I):
+        exit_reason = "provider_capacity"
+    if exit_reason in INFRA_FAILURES | {"provider_capacity"}:
         (state_dir / "eval.json").write_text(json.dumps(
             {"status": "infra_error", "accuracy": None, "steps": len(usage), "feedback": "", "ours_status": exit_reason}))
         return
@@ -233,7 +239,7 @@ def main() -> None:
                 return f"{config.stem} {sd.parent.name} {sd.name}: acc={ev['accuracy']} steps={ev['steps']} ({ev['ours_status']})"
             reason = ev.get("ours_status") if ev else (p.stderr.strip().splitlines() or ["?"])[-1][:200]
             (sd.parent / f"{sd.name}.attempt{n}.log").write_text(p.stdout[-5000:] + "\n" + p.stderr[-10000:])
-            wait = 900 if reason == "usage_limit" else 30 * n
+            wait = 900 if reason == "usage_limit" else 300 if reason == "provider_capacity" else 30 * n
             print(f"  retry {n}/{args.max_attempts} {config.stem} {sd.parent.name} {sd.name}: {reason}; waiting {wait}s", flush=True)
             time.sleep(wait)
         return f"GAVE UP {config.stem} {sd.parent.name} {sd.name}"
