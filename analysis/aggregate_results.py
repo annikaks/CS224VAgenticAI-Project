@@ -20,17 +20,24 @@ from pathlib import Path
 from compute_cost import compute_cost, load_pricing
 
 
+KNOWN_STRATEGIES = ["memory_tool", "react-reset", "react", "ptc"]  # longest/most-specific first
+
+
 def parse_run_dir_name(name: str) -> dict:
-    parts = name.split("_")
-    # run_baseline.sh writes <strategy>_<config_name>_<model>_<timestamp>; config_name and
-    # model themselves may contain underscores, so timestamp (last 2 parts: YYYYMMDD_HHMMSS)
-    # anchors the split from the right, and strategy anchors it from the left.
-    if len(parts) < 4:
+    # run_baseline.sh writes <strategy>_<config_name>_<model>_<timestamp>; strategy, config_name
+    # and model may all themselves contain underscores (e.g. "memory_tool", "diverse5_8k"), so
+    # anchor strategy against the known strategy names and timestamp (last 2 parts:
+    # YYYYMMDD_HHMMSS) from the right, rather than assuming single-token splits.
+    strategy = next((s for s in KNOWN_STRATEGIES if name.startswith(s + "_")), None)
+    if strategy is None:
         return {"strategy": name, "config_name": "", "model": "", "timestamp": ""}
-    strategy = parts[0]
+    rest = name[len(strategy) + 1 :]
+    parts = rest.split("_")
+    if len(parts) < 3:
+        return {"strategy": strategy, "config_name": "", "model": "", "timestamp": ""}
     timestamp = "_".join(parts[-2:])
-    middle = parts[1:-2]
-    # config names here are "derisk_8k" / "derisk_128k" / "scale_32k" / "scale_256k" (2 tokens)
+    middle = parts[:-2]
+    # config names here are "derisk_8k" / "derisk_128k" / "scale_32k" / "scale_256k" / "diverse5_8k" (2 tokens)
     config_name = "_".join(middle[:2])
     model = "_".join(middle[2:])
     return {"strategy": strategy, "config_name": config_name, "model": model, "timestamp": timestamp}

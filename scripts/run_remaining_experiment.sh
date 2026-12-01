@@ -3,25 +3,33 @@
 # in priority order, stopping automatically the moment a run shows the Gemini
 # free-tier quota-exhaustion signature -- rather than blindly continuing to burn
 # further quota on runs that would also fail and need manual cleanup after.
+# Kept as a general safety net even with billing enabled (2026-11-30), in case
+# of other widespread API failures (outages, auth issues).
 #
-# Usage: scripts/run_remaining_experiment.sh [model]
+# Usage: scripts/run_remaining_experiment.sh [model] [configs...]
 #   model defaults to gemini-3.5-flash-lite (the committed model as of 2026-11-29;
 #   see README Step 1 / pricing/model_pricing.json for why).
+#   configs default to the full 15-task-type derisking configs (derisk_8k,
+#   derisk_128k) now that billing removes the free-tier quota wall -- pass
+#   configs/diverse5_8k.json etc. explicitly if you want the smaller subset,
+#   or configs/scale_32k.json / scale_256k.json for the scaled pass.
 #
-# Order (highest-value first, in case we run out of quota partway):
-#   diverse5_8k:  react, react-reset, ptc, memory_tool
-#   diverse5_128k: react, react-reset, ptc, memory_tool
-# react and react-reset are the two most central comparisons (and the most
-# request-hungry, ~150-170 calls each at this scope) so they go first within
-# each config; ptc is cheap and low-risk; memory_tool is untested at this scope.
+# Order (highest-value first, in case something still interrupts a run):
+# react and react-reset are the two most central comparisons so they go first
+# within each config; ptc is historically cheap; memory_tool is less tested.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MODEL="${1:-gemini-3.5-flash-lite}"
+shift || true
 LOG_DIR="/tmp/claude-501"
 mkdir -p "$LOG_DIR"
 
-CONFIGS=(configs/diverse5_8k.json configs/diverse5_128k.json)
+if [[ $# -gt 0 ]]; then
+  CONFIGS=("$@")
+else
+  CONFIGS=(configs/derisk_8k.json configs/derisk_128k.json)
+fi
 STRATEGIES=(react react-reset ptc memory_tool)
 
 # Cheap pre-flight check -- one tiny request to confirm the quota is actually
