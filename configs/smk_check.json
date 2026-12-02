@@ -1,0 +1,67 @@
+{
+  "configurations": [
+    {
+      "env_class": "gem.envs.update_material_inventory_s2l.UpdateMaterialInventoryS2LEnv",
+      "env_params": {
+        "num_products": 2,
+        "num_materials": 5,
+        "materials_per_product": 2,
+        "num_orders": 15,
+        "seed": 42,
+        "verbose": true
+      },
+      "mcp_servers": {
+        "google_sheet": {
+          "enabled": true,
+          "type": "google_sheet",
+          "params": {
+            "data_dir": "{task_workspace}/local_db/google_sheets"
+          }
+        },
+        "woocommerce": {
+          "enabled": true,
+          "type": "woocommerce",
+          "params": {
+            "data_dir": "{task_workspace}/local_db/woocommerce"
+          }
+        },
+        "python_execute": {
+          "enabled": true,
+          "type": "python_execute",
+          "params": {
+            "workspace_dir": "{agent_workspace}"
+          }
+        },
+        "filesystem": {
+          "enabled": true,
+          "type": "filesystem",
+          "params": {
+            "workspace_path": "{agent_workspace}"
+          }
+        },
+        "terminal": {
+          "type": "terminal",
+          "enabled": true,
+          "params": {
+            "allowed_dir": "{agent_workspace}",
+            "allowed_flags": "all",
+            "max_command_length": "2048",
+            "command_timeout": "60",
+            "allow_shell_operators": "true"
+          }
+        },
+        "claim_done": {
+          "enabled": true,
+          "type": "claim_done",
+          "params": {}
+        }
+      },
+      "name": "UpdateMaterialInventoryS2LEnv",
+      "source": {
+        "config": "derisk_8k",
+        "state": 0,
+        "size": "8K"
+      }
+    }
+  ]
+}
