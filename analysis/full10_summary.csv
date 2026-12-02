@@ -1,0 +1,5 @@
+run_dir,strategy,config_name,model,timestamp,num_tasks,avg_accuracy,clean_accuracy,avg_steps,avg_peak_tokens,max_peak_tokens,total_prompt_tokens,total_completion_tokens,total_cost_usd
+prototype_derisk_128k_gpt-6.1-terra_20261201_022556,prototype,derisk_128k,gpt-6.1-terra,20261201_022556,15,0.5333,0.5333,16.47,28306,33034,4270521,54438,1.4322
+prototype_derisk_8k_gpt-6.1-terra_20261201_022556,prototype,derisk_8k,gpt-6.1-terra,20261201_022556,15,0.7333,0.7333,11.07,25774,30634,3005099,31735,0.9538
+prototype_scale_256k_gpt-6.1-terra_20261201_022556,prototype,scale_256k,gpt-6.1-terra,20261201_022556,29,0.5517,0.5517,14.83,26559,30264,7716914,99580,2.0333
+prototype_scale_32k_gpt-6.1-terra_20261201_022556,prototype,scale_32k,gpt-6.1-terra,20261201_022556,30,0.6333,0.6333,13.37,25611,29829,7098662,86397,2.2448
