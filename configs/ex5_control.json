@@ -1,0 +1,612 @@
+{
+  "configurations": [
+    {
+      "env_class": "gem.envs.academic_warning_s2l.academic_warning_s2l.AcademicWarningS2LEnv",
+      "env_params": {
+        "num_students": 360,
+        "num_exams": 12,
+        "difficulty": "medium",
+        "seed": 42,
+        "verbose": false
+      },
+      "mcp_servers": {
+        "google_cloud": {
+          "type": "google_cloud",
+          "enabled": true,
+          "params": {
+            "data_dir": "{task_workspace}/local_db/google_cloud"
+          }
+        },
+        "python_execute": {
+          "enabled": true,
+          "type": "python_execute",
+          "params": {
+            "workspace_dir": "{agent_workspace}"
+          }
+        },
+        "claim_done": {
+          "type": "claim_done",
+          "enabled": true,
+          "params": {}
+        },
+        "filesystem": {
+          "enabled": true,
+          "type": "filesystem",
+          "params": {
+            "workspace_path": "{agent_workspace}"
+          }
+        }
+      },
+      "name": "AcademicWarningS2LEnv",
+      "source": {
+        "config": "derisk_128k",
+        "state": 0,
+        "size": "128K"
+      }
+    },
+    {
+      "env_class": "gem.envs.academic_warning_s2l.academic_warning_s2l.AcademicWarningS2LEnv",
+      "env_params": {
+        "num_students": 360,
+        "num_exams": 12,
+        "difficulty": "medium",
+        "seed": 42,
+        "verbose": false
+      },
+      "mcp_servers": {
+        "google_cloud": {
+          "type": "google_cloud",
+          "enabled": true,
+          "params": {
+            "data_dir": "{task_workspace}/local_db/google_cloud"
+          }
+        },
+        "python_execute": {
+          "enabled": true,
+          "type": "python_execute",
+          "params": {
+            "workspace_dir": "{agent_workspace}"
+          }
+        },
+        "claim_done": {
+          "type": "claim_done",
+          "enabled": true,
+          "params": {}
+        },
+        "filesystem": {
+          "enabled": true,
+          "type": "filesystem",
+          "params": {
+            "workspace_path": "{agent_workspace}"
+          }
+        }
+      },
+      "name": "AcademicWarningS2LEnv",
+      "source": {
+        "config": "derisk_128k",
+        "state": 0,
+        "size": "128K"
+      }
+    },
+    {
+      "name": "FilterLowSellingProductsS2LEnv",
+      "env_class": "gem.envs.filter_low_selling_products_s2l.filter_low_selling_products_s2l.FilterLowSellingProductsS2LEnv",
+      "env_params": {
+        "num_low_selling": 40,
+        "num_normal_selling": 80,
+        "num_subscribers": 30,
+        "seed": 123,
+        "verbose": false
+      },
+      "mcp_servers": {
+        "woocommerce": {
+          "enabled": true,
+          "type": "woocommerce",
+          "params": {
+            "data_dir": "{task_workspace}/local_db/woocommerce"
+          }
+        },
+        "email": {
+          "enabled": true,
+          "type": "email",
+          "params": {
+            "data_dir": "{task_workspace}/local_db/emails",
+            "email": "admin@woocommerce.local",
+            "password": "admin123"
+          }
+        },
+        "filesystem": {
+          "enabled": true,
+          "type": "filesystem",
+          "params": {
+            "workspace_path": "{agent_workspace}"
+          }
+        },
+        "python_execute": {
+          "enabled": true,
+          "type": "python_execute",
+          "params": {
+            "workspace_dir": "{agent_workspace}"
+          }
+        },
+        "claim_done": {
+          "enabled": true,
+          "type": "claim_done",
+          "params": {}
+        }
+      },
+      "source": {
+        "config": "scale_32k",
+        "state": 1,
+        "size": "32K"
+      }
+    },
+    {
+      "name": "FilterLowSellingProductsS2LEnv",
+      "env_class": "gem.envs.filter_low_selling_products_s2l.filter_low_selling_products_s2l.FilterLowSellingProductsS2LEnv",
+      "env_params": {
+        "num_low_selling": 40,
+        "num_normal_selling": 80,
+        "num_subscribers": 30,
+        "seed": 123,
+        "verbose": false
+      },
+      "mcp_servers": {
+        "woocommerce": {
+          "enabled": true,
+          "type": "woocommerce",
+          "params": {
+            "data_dir": "{task_workspace}/local_db/woocommerce"
+          }
+        },
+        "email": {
+          "enabled": true,
+          "type": "email",
+          "params": {
+            "data_dir": "{task_workspace}/local_db/emails",
+            "email": "admin@woocommerce.local",
+            "password": "admin123"
+          }
+        },
+        "filesystem": {
+          "enabled": true,
+          "type": "filesystem",
+          "params": {
+            "workspace_path": "{agent_workspace}"
+          }
+        },
+        "python_execute": {
+          "enabled": true,
+          "type": "python_execute",
+          "params": {
+            "workspace_dir": "{agent_workspace}"
+          }
+        },
+        "claim_done": {
+          "enabled": true,
+          "type": "claim_done",
+          "params": {}
+        }
+      },
+      "source": {
+        "config": "scale_32k",
+        "state": 1,
+        "size": "32K"
+      }
+    },
+    {
+      "env_class": "gem.envs.apply_phd_email_s2l.apply_phd_email_s2l.ApplyPhDEmailS2LEnv",
+      "env_params": {
+        "num_professors": 750,
+        "structure": "standard",
+        "receiver_idx": 0,
+        "seed": 123,
+        "num_positive": 32,
+        "positive_weight": 1.0,
+        "research_assistant_weight": 1.0,
+        "no_spots_weight": 1.0,
+        "no_response_weight": 0.001,
+        "assign_different_structures": true,
+        "verbose": false
+      },
+      "mcp_servers": {
+        "filesystem": {
+          "type": "filesystem",
+          "enabled": true,
+          "params": {
+            "workspace_path": "{agent_workspace}"
+          }
+        },
+        "memory": {
+          "type": "memory",
+          "enabled": true,
+          "params": {
+            "memory_file_path": "{task_workspace}/memory_data/memory.json"
+          }
+        },
+        "email": {
+          "type": "email",
+          "enabled": true,
+          "params": {
+            "data_dir": "{task_workspace}/local_db/emails",
+            "email": "maryc@mcp.com",
+            "password": "castillo$m888"
+          }
+        },
+        "terminal": {
+          "type": "terminal",
+          "enabled": true,
+          "params": {
+            "allowed_dir": "{agent_workspace}",
+            "allowed_flags": "all",
+            "max_command_length": "2048",
+            "command_timeout": "60",
+            "allow_shell_operators": "true"
+          }
+        },
+        "pdf_tools": {
+          "type": "pdf_tools",
+          "enabled": true,
+          "params": {
+            "workspace_path": "{agent_workspace}",
+            "tempfile_dir": "{task_workspace}/.pdf_tools_tempfiles"
+          }
+        },
+        "claim_done": {
+          "type": "claim_done",
+          "enabled": true,
+          "params": {}
+        }
+      },
+      "name": "ApplyPhDEmailS2LEnv",
+      "source": {
+        "config": "scale_256k",
+        "state": 1,
+        "size": "256K"
+      }
+    },
+    {
+      "env_class": "gem.envs.apply_phd_email_s2l.apply_phd_email_s2l.ApplyPhDEmailS2LEnv",
+      "env_params": {
+        "num_professors": 750,
+        "structure": "standard",
+        "receiver_idx": 0,
+        "seed": 123,
+        "num_positive": 32,
+        "positive_weight": 1.0,
+        "research_assistant_weight": 1.0,
+        "no_spots_weight": 1.0,
+        "no_response_weight": 0.001,
+        "assign_different_structures": true,
+        "verbose": false
+      },
+      "mcp_servers": {
+        "filesystem": {
+          "type": "filesystem",
+          "enabled": true,
+          "params": {
+            "workspace_path": "{agent_workspace}"
+          }
+        },
+        "memory": {
+          "type": "memory",
+          "enabled": true,
+          "params": {
+            "memory_file_path": "{task_workspace}/memory_data/memory.json"
+          }
+        },
+        "email": {
+          "type": "email",
+          "enabled": true,
+          "params": {
+            "data_dir": "{task_workspace}/local_db/emails",
+            "email": "maryc@mcp.com",
+            "password": "castillo$m888"
+          }
+        },
+        "terminal": {
+          "type": "terminal",
+          "enabled": true,
+          "params": {
+            "allowed_dir": "{agent_workspace}",
+            "allowed_flags": "all",
+            "max_command_length": "2048",
+            "command_timeout": "60",
+            "allow_shell_operators": "true"
+          }
+        },
+        "pdf_tools": {
+          "type": "pdf_tools",
+          "enabled": true,
+          "params": {
+            "workspace_path": "{agent_workspace}",
+            "tempfile_dir": "{task_workspace}/.pdf_tools_tempfiles"
+          }
+        },
+        "claim_done": {
+          "type": "claim_done",
+          "enabled": true,
+          "params": {}
+        }
+      },
+      "name": "ApplyPhDEmailS2LEnv",
+      "source": {
+        "config": "scale_256k",
+        "state": 1,
+        "size": "256K"
+      }
+    },
+    {
+      "name": "CanvasArrangeExamS2LEnv",
+      "env_class": "gem.envs.canvas_arrange_exam_s2l.canvas_arrange_exam_s2l.CanvasArrangeExamS2LEnv",
+      "env_params": {
+        "seed": 42,
+        "num_courses": 160,
+        "canvas_exam_rate": 0.8,
+        "email_exam_rate": 0.2
+      },
+      "mcp_servers": {
+        "canvas": {
+          "enabled": true,
+          "type": "canvas",
+          "params": {
+            "data_dir": "{task_workspace}/local_db/canvas",
+            "login_id": "rkelly27@mcp.com",
+            "password": "student_password_123"
+          }
+        },
+        "email": {
+          "enabled": true,
+          "type": "email",
+          "params": {
+            "data_dir": "{task_workspace}/local_db/emails",
+            "email": "rkelly27@mcp.com",
+            "password": "ronald_81q2O"
+          }
+        },
+        "excel": {
+          "enabled": true,
+          "type": "excel",
+          "params": {
+            "excel_files_path": "{agent_workspace}"
+          }
+        },
+        "filesystem": {
+          "enabled": true,
+          "type": "filesystem",
+          "params": {
+            "workspace_path": "{agent_workspace}"
+          }
+        },
+        "python_execute": {
+          "enabled": true,
+          "type": "python_execute",
+          "params": {
+            "workspace_dir": "{agent_workspace}"
+          }
+        },
+        "claim_done": {
+          "enabled": true,
+          "type": "claim_done",
+          "params": {}
+        },
+        "memory": {
+          "enabled": true,
+          "type": "memory",
+          "params": {
+            "memory_file_path": "{agent_workspace}/memory/memory.json"
+          }
+        }
+      },
+      "source": {
+        "config": "scale_256k",
+        "state": 0,
+        "size": "256K"
+      }
+    },
+    {
+      "name": "CanvasArrangeExamS2LEnv",
+      "env_class": "gem.envs.canvas_arrange_exam_s2l.canvas_arrange_exam_s2l.CanvasArrangeExamS2LEnv",
+      "env_params": {
+        "seed": 42,
+        "num_courses": 160,
+        "canvas_exam_rate": 0.8,
+        "email_exam_rate": 0.2
+      },
+      "mcp_servers": {
+        "canvas": {
+          "enabled": true,
+          "type": "canvas",
+          "params": {
+            "data_dir": "{task_workspace}/local_db/canvas",
+            "login_id": "rkelly27@mcp.com",
+            "password": "student_password_123"
+          }
+        },
+        "email": {
+          "enabled": true,
+          "type": "email",
+          "params": {
+            "data_dir": "{task_workspace}/local_db/emails",
+            "email": "rkelly27@mcp.com",
+            "password": "ronald_81q2O"
+          }
+        },
+        "excel": {
+          "enabled": true,
+          "type": "excel",
+          "params": {
+            "excel_files_path": "{agent_workspace}"
+          }
+        },
+        "filesystem": {
+          "enabled": true,
+          "type": "filesystem",
+          "params": {
+            "workspace_path": "{agent_workspace}"
+          }
+        },
+        "python_execute": {
+          "enabled": true,
+          "type": "python_execute",
+          "params": {
+            "workspace_dir": "{agent_workspace}"
+          }
+        },
+        "claim_done": {
+          "enabled": true,
+          "type": "claim_done",
+          "params": {}
+        },
+        "memory": {
+          "enabled": true,
+          "type": "memory",
+          "params": {
+            "memory_file_path": "{agent_workspace}/memory/memory.json"
+          }
+        }
+      },
+      "source": {
+        "config": "scale_256k",
+        "state": 0,
+        "size": "256K"
+      }
+    },
+    {
+      "name": "CanvasArrangeExamS2LEnv",
+      "env_class": "gem.envs.canvas_arrange_exam_s2l.canvas_arrange_exam_s2l.CanvasArrangeExamS2LEnv",
+      "env_params": {
+        "seed": 123,
+        "num_courses": 160,
+        "canvas_exam_rate": 0.8,
+        "email_exam_rate": 0.2
+      },
+      "mcp_servers": {
+        "canvas": {
+          "enabled": true,
+          "type": "canvas",
+          "params": {
+            "data_dir": "{task_workspace}/local_db/canvas",
+            "login_id": "rkelly27@mcp.com",
+            "password": "student_password_123"
+          }
+        },
+        "email": {
+          "enabled": true,
+          "type": "email",
+          "params": {
+            "data_dir": "{task_workspace}/local_db/emails",
+            "email": "rkelly27@mcp.com",
+            "password": "ronald_81q2O"
+          }
+        },
+        "excel": {
+          "enabled": true,
+          "type": "excel",
+          "params": {
+            "excel_files_path": "{agent_workspace}"
+          }
+        },
+        "filesystem": {
+          "enabled": true,
+          "type": "filesystem",
+          "params": {
+            "workspace_path": "{agent_workspace}"
+          }
+        },
+        "python_execute": {
+          "enabled": true,
+          "type": "python_execute",
+          "params": {
+            "workspace_dir": "{agent_workspace}"
+          }
+        },
+        "claim_done": {
+          "enabled": true,
+          "type": "claim_done",
+          "params": {}
+        },
+        "memory": {
+          "enabled": true,
+          "type": "memory",
+          "params": {
+            "memory_file_path": "{agent_workspace}/memory/memory.json"
+          }
+        }
+      },
+      "source": {
+        "config": "scale_256k",
+        "state": 1,
+        "size": "256K"
+      }
+    },
+    {
+      "name": "CanvasArrangeExamS2LEnv",
+      "env_class": "gem.envs.canvas_arrange_exam_s2l.canvas_arrange_exam_s2l.CanvasArrangeExamS2LEnv",
+      "env_params": {
+        "seed": 123,
+        "num_courses": 160,
+        "canvas_exam_rate": 0.8,
+        "email_exam_rate": 0.2
+      },
+      "mcp_servers": {
+        "canvas": {
+          "enabled": true,
+          "type": "canvas",
+          "params": {
+            "data_dir": "{task_workspace}/local_db/canvas",
+            "login_id": "rkelly27@mcp.com",
+            "password": "student_password_123"
+          }
+        },
+        "email": {
+          "enabled": true,
+          "type": "email",
+          "params": {
+            "data_dir": "{task_workspace}/local_db/emails",
+            "email": "rkelly27@mcp.com",
+            "password": "ronald_81q2O"
+          }
+        },
+        "excel": {
+          "enabled": true,
+          "type": "excel",
+          "params": {
+            "excel_files_path": "{agent_workspace}"
+          }
+        },
+        "filesystem": {
+          "enabled": true,
+          "type": "filesystem",
+          "params": {
+            "workspace_path": "{agent_workspace}"
+          }
+        },
+        "python_execute": {
+          "enabled": true,
+          "type": "python_execute",
+          "params": {
+            "workspace_dir": "{agent_workspace}"
+          }
+        },
+        "claim_done": {
+          "enabled": true,
+          "type": "claim_done",
+          "params": {}
+        },
+        "memory": {
+          "enabled": true,
+          "type": "memory",
+          "params": {
+            "memory_file_path": "{agent_workspace}/memory/memory.json"
+          }
+        }
+      },
+      "source": {
+        "config": "scale_256k",
+        "state": 1,
+        "size": "256K"
+      }
+    }
+  ]
+}
