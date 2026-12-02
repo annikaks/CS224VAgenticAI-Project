@@ -135,7 +135,9 @@ def main() -> None:
             if args.failed_only and json.loads(eval_file.read_text()).get("accuracy") != 0:
                 continue
             out = OUT_ROOT / run_dir.name / f"{task}__{state}.json"
-            if out.exists() and json.loads(out.read_text()).get("consistent") is not None:
+            # A task rerun after its last re-grade has a newer eval.json; its old verdict is stale.
+            if (out.exists() and json.loads(out.read_text()).get("consistent") is not None
+                    and out.stat().st_mtime >= eval_file.stat().st_mtime):
                 continue
             jobs.append((eval_file.parent.resolve(), entries[(task, int(state[len("state"):]))], out))
 
