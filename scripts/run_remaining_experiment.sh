@@ -22,7 +22,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MODEL="${1:-gemini-3.5-flash-lite}"
 shift || true
-LOG_DIR="/tmp/claude-501"
+LOG_DIR="${LOG_DIR:-${TMPDIR:-/tmp}/loca-runs}"
 mkdir -p "$LOG_DIR"
 
 if [[ $# -gt 0 ]]; then
