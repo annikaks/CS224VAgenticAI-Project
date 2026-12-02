@@ -1,0 +1,5 @@
+strategy,size,insufficient_exploration,premature_stopping,constraint_forgetting,reasoning_error,plan_drift,value_inconsistency,lost_context,missed_reference_read,redundant_rereads,context_clutter,tool_env_error,budget_exhaustion,other
+prototype,128K,0,5,1,0,0,0,0,0,0,0,0,0,1
+prototype,256K,0,8,1,2,0,0,0,0,1,1,0,0,1
+prototype,32K,0,5,3,1,0,0,0,0,0,0,1,0,1
+prototype,8K,0,3,0,1,0,0,0,0,0,0,0,0,0
