@@ -79,7 +79,8 @@ def normalize_servers(servers: dict) -> None:
 
 # ------------------------------------------------------------------- one task (LOCA venv)
 
-def run_single(config: Path, index: int, state_dir: Path, context_window: int, wall_clock_s: int) -> None:
+def run_single(config: Path, index: int, state_dir: Path, context_window: int, wall_clock_s: int,
+               model_info_dir: Path, prompt_suffix: Path | None, follow_up: Path | None) -> None:
     sys.path.insert(0, str(LOCA_DIR))
     os.chdir(LOCA_DIR)
     from inference.run_react import dynamic_import_class, setup_mcp_servers
@@ -101,6 +102,11 @@ def run_single(config: Path, index: int, state_dir: Path, context_window: int, w
     mcp_config = setup_mcp_servers(task_cfg.get("mcp_servers", {}), state_dir, agent_ws)
     wrapped = ToolEnvWrapperOpenAI(env, tools=[MCPTool(mcp_config, validate_on_init=False)], max_tool_uses=500)
     _, _, prompt, _ = wrapped.reset()
+    if prompt_suffix:
+        prompt += "\n\n" + prompt_suffix.read_text().strip()
+    condition = {"model_info_dir": os.path.relpath(model_info_dir, ROOT),
+                 "prompt_suffix": os.path.relpath(prompt_suffix, ROOT) if prompt_suffix else None,
+                 "follow_up": os.path.relpath(follow_up, ROOT) if follow_up else None}
 
     servers = mcp_config["mcpServers"]
     normalize_servers(servers)
@@ -112,7 +118,8 @@ def run_single(config: Path, index: int, state_dir: Path, context_window: int, w
     task_id = f"{config.stem}-{index}-{task_cfg['name']}"
     proc = subprocess.run(
         [str(OURS_BIN), "run", "--model", MODEL, "--context-window", str(context_window), "--lane", "subscription",
-         "--model-info-dir", str(ROOT / "model_info"), "--prompt", prompt, "--mcp-servers", str(mcp_file),
+         "--model-info-dir", str(model_info_dir), "--prompt", prompt, "--mcp-servers", str(mcp_file),
+         *(["--follow-up", follow_up.read_text().strip()] if follow_up else []),
          "--task", task_id, "--runs-root", str(runs_root), "--wall-clock-s", str(wall_clock_s), "--seed", str(agent_ws)],
         cwd=ROOT, capture_output=True, text=True, env=isolated_environ())
     (state_dir / "ours_stdout.txt").write_text(proc.stdout[-20000:] + "\n--- stderr ---\n" + proc.stderr[-20000:])
@@ -158,12 +165,14 @@ def run_single(config: Path, index: int, state_dir: Path, context_window: int, w
         exit_reason = "provider_capacity"
     if exit_reason in INFRA_FAILURES | {"provider_capacity"}:
         (state_dir / "eval.json").write_text(json.dumps(
-            {"status": "infra_error", "accuracy": None, "steps": len(usage), "feedback": "", "ours_status": exit_reason}))
+            {"status": "infra_error", "accuracy": None, "steps": len(usage), "feedback": "", "ours_status": exit_reason,
+             "condition": condition, "source": task_cfg.get("source")}))
         return
     _, reward, _, _, info = wrapped.env.step("claim_done")
     (state_dir / "eval.json").write_text(json.dumps(
         {"status": "success", "accuracy": float(reward), "steps": len(usage),
-         "feedback": json.dumps(info, default=str)[:4000], "ours_status": exit_reason}, indent=1))
+         "feedback": json.dumps(info, default=str)[:4000], "ours_status": exit_reason,
+         "condition": condition, "source": task_cfg.get("source")}, indent=1))
 
 
 # ------------------------------------------------------------------------- driver
@@ -198,11 +207,22 @@ def main() -> None:
     ap.add_argument("--wall-clock-s", type=int, default=2400)
     ap.add_argument("--max-attempts", type=int, default=6)
     ap.add_argument("--only", nargs="*", help="restrict to these task names")
+    ap.add_argument("--model-info-dir", type=Path, default=ROOT / "model_info",
+                    help="Codex model-info dir (holds the per-result truncation cap)")
+    ap.add_argument("--prompt-suffix", type=Path, help="file whose text is appended to every task prompt")
+    ap.add_argument("--follow-up", type=Path, help="file whose text is sent as the user's next message")
     ap.add_argument("--single", nargs=3, metavar=("CONFIG", "INDEX", "STATE_DIR"), help=argparse.SUPPRESS)
     args = ap.parse_args()
+    # The --single worker chdirs into LOCA-bench, so every path it receives must be absolute.
+    model_info_dir = args.model_info_dir.resolve()
+    prompt_suffix = args.prompt_suffix.resolve() if args.prompt_suffix else None
+    follow_up = args.follow_up.resolve() if args.follow_up else None
+    if not (model_info_dir / f"{MODEL}.json").exists():
+        sys.exit(f"no {MODEL}.json in {model_info_dir}")
 
     if args.single:
-        run_single(Path(args.single[0]), int(args.single[1]), Path(args.single[2]), args.context_window, args.wall_clock_s)
+        run_single(Path(args.single[0]), int(args.single[1]), Path(args.single[2]), args.context_window, args.wall_clock_s,
+                   model_info_dir, prompt_suffix, follow_up)
         return
 
     jobs = []
@@ -232,7 +252,10 @@ def main() -> None:
                 shutil.rmtree(sd)
             sd.mkdir(parents=True)
             p = subprocess.run([str(LOCA_PY), __file__, "--single", str(config), str(i), str(sd),
-                                "--context-window", str(args.context_window), "--wall-clock-s", str(args.wall_clock_s)],
+                                "--context-window", str(args.context_window), "--wall-clock-s", str(args.wall_clock_s),
+                                "--model-info-dir", str(model_info_dir),
+                                *(["--prompt-suffix", str(prompt_suffix)] if prompt_suffix else []),
+                                *(["--follow-up", str(follow_up)] if follow_up else [])],
                                capture_output=True, text=True, env=isolated_environ())
             ev = json.loads((sd / "eval.json").read_text()) if (sd / "eval.json").exists() else None
             if ev and ev.get("status") == "success":
