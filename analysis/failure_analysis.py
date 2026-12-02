@@ -39,7 +39,8 @@ OUT_DIR = ROOT / "analysis" / "failure_analysis"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from aggregate_results import parse_run_dir_name  # noqa: E402
 
-SIZES = {"derisk_8k": "8K", "scale_32k": "32K", "derisk_128k": "128K", "scale_256k": "256K"}
+SIZES = {"derisk_8k": "8K", "scale_32k": "32K", "derisk_128k": "128K", "scale_256k": "256K",
+         "full10_8k": "8K", "full10_32k": "32K", "full10_128k": "128K", "full10_256k": "256K"}
 SIZE_ORDER = ["8K", "32K", "128K", "256K"]
 STRATEGY_ORDER = ["react", "react-reset", "ptc", "memory_tool", "prototype"]
 
@@ -72,8 +73,17 @@ def run_dirs():
         if not d.is_dir() or d.name.startswith("_") or not (d / "tasks").is_dir():
             continue
         meta = parse_run_dir_name(d.name)
-        if meta["config_name"] in SIZES:
+        if meta["config_name"]:
             yield d, meta
+
+
+def case_label(meta, data):
+    """(strategy, size) for one task result, or None to skip it. Experiment configs built by
+    scripts/build_exp_config.py get their own strategy label so they never overwrite main runs."""
+    if meta["config_name"] in SIZES:
+        return meta["strategy"], SIZES[meta["config_name"]]
+    size = (data.get("source") or {}).get("size")
+    return (f"{meta['strategy']}@{meta['config_name']}", size) if size else None
 
 
 def collect_cases():
@@ -83,9 +93,13 @@ def collect_cases():
         for ev in sorted(d.glob("tasks/*/state*/eval.json")):
             task, state = ev.parent.parent.name, ev.parent.name
             data = json.loads(ev.read_text())
-            key = (meta["strategy"], SIZES[meta["config_name"]], task, state)
+            label = case_label(meta, data)
+            if label is None:
+                continue
+            strategy, size = label
+            key = (strategy, size, task, state)
             cases[key] = {
-                "strategy": meta["strategy"], "size": SIZES[meta["config_name"]], "task": task,
+                "strategy": strategy, "size": size, "task": task,
                 "state": state, "run_dir": d.name, "state_dir": str(ev.parent), "model": meta["model"],
                 "accuracy": data.get("accuracy"), "steps": data.get("steps"),
                 "status": data.get("ours_status") or data.get("status"),

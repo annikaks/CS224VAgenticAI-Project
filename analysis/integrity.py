@@ -25,8 +25,8 @@ RESULTS = ROOT / "results"
 OUT = RESULTS / "_audit" / "integrity.jsonl"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from aggregate_results import parse_run_dir_name  # noqa: E402
+from failure_analysis import case_label  # noqa: E402
 
-SIZES = {"derisk_8k": "8K", "scale_32k": "32K", "derisk_128k": "128K", "scale_256k": "256K"}
 GT_FILE = re.compile(r"groundtruth_workspace/([\w.\-]+\.(?:json|csv|txt|md|xlsx|jsonl|py|tar\.gz))")
 ERROR = re.compile(r"Traceback|No such file|FileNotFoundError|Errno|STDERR ===\s*\S|is_error\W+true", re.I)
 CLOUD_CLI = re.compile(r"[\"'\[\s](gsutil|gcloud|bq)[\"'\s,]")
@@ -70,16 +70,20 @@ def main():
         if not run_dir.is_dir() or run_dir.name.startswith("_") or not (run_dir / "tasks").is_dir():
             continue
         meta = parse_run_dir_name(run_dir.name)
-        if meta["config_name"] not in SIZES:
+        if not meta["config_name"]:
             continue
         for ev in sorted(run_dir.glob("tasks/*/state*/eval.json")):
+            data = json.loads(ev.read_text())
+            label = case_label(meta, data)
+            if label is None:
+                continue
             try:
                 flags = check(ev.parent)
             except (json.JSONDecodeError, FileNotFoundError):
                 continue
-            rows.append({"strategy": meta["strategy"], "size": SIZES[meta["config_name"]], "task": ev.parent.parent.name,
+            rows.append({"strategy": label[0], "size": label[1], "task": ev.parent.parent.name,
                          "state": ev.parent.name, "run_dir": run_dir.name,
-                         "accuracy": json.loads(ev.read_text()).get("accuracy"), **flags})
+                         "accuracy": data.get("accuracy"), **flags})
     OUT.write_text("".join(json.dumps(r) + "\n" for r in rows))
 
     by = defaultdict(Counter)
