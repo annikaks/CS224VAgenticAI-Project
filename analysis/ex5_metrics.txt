@@ -1,0 +1,35 @@
+run                                          cond      pass ovfl steps peakK  cost$  wall  printK maxPrK calls repeat  DS
+AcademicWarning 128k s0                      original     0    Y     6  33.0  0.037   0.4    65.3   40.1    11      0   0
+                                             control      0    -    17  30.9  0.055   1.5    70.6   34.2    42      2   1
+                                             control      1    -    22  31.8  0.086   4.8   150.3   40.1    60      3   1
+                                             store        1    -    15  22.2  0.044   1.5    32.4   23.4    43      3   2
+                                             store        1    -    18  23.2  0.052   1.8    30.8   19.6    46      2   1
+AcademicWarning 256k s0                      original     1    -    14  21.5  0.070   3.5    86.9   40.1    59      5   1
+                                             store        1    -    33  29.7  0.081   2.5    72.1   40.1    71      3   2
+ApplyPhDEmail 256k s1                        original     0    Y     9  25.0  0.039   3.6   158.1   39.8    23      3   0
+                                             control      0    -    13  24.6  0.055   2.3   133.6   39.8    18      1   1
+                                             control      0    -    21  25.9  0.091   4.9   219.1   39.8    26      6   2
+                                             store        0    -    17  28.1  0.063   2.1    90.2   39.8    30      0   1
+                                             store        0    -    19  29.2  0.061   2.1    70.9   21.8    30      0   1
+CanvasArrangeExam 128k s0                    original     1    -    23  30.2  0.130   8.6   295.4   40.0   118      6   2
+                                             store        1    -    24  29.1  0.103   3.3   148.0   40.0   101      1   1
+CanvasArrangeExam 256k s0                    original     0    Y    23  25.8  0.113  14.9   511.5   40.1   356    179   0
+                                             control      0    Y    17  64.1  0.155   5.7   265.4   40.1   543    356   1
+                                             control      1    -    37  31.2  0.189  10.9   517.3   40.0   297    112   1
+                                             store        1    -    25  29.4  0.137   3.4   179.6   37.2   205      6   1
+                                             store        1    -    33  28.6  0.114   4.3   155.3   40.0   379    169   1
+CanvasArrangeExam 256k s1                    original     0    Y     6  24.0  0.034   3.3   161.7   40.1   167      3   0
+                                             control      1    -    32  28.3  0.150   7.1   387.1   40.1   253     52   1
+                                             control      1    -    42  28.9  0.232  15.3   778.8   40.1   757    552   1
+                                             store        1    -    26  28.6  0.132   4.9   159.4   39.2   189      2   1
+                                             store        1    -    24  28.2  0.086   3.7   127.2   39.9   208      5   1
+FilterLowSellingProducts 32k s1              original     0    Y    11  29.6  0.083   3.3   139.1   40.1    53      0   2
+                                             control      0    -    18  30.9  0.109   3.6   215.1   40.1   173     44   1
+                                             control      0    -    10  29.9  0.058   2.6   133.7   40.1    19      3   1
+                                             store        0    -    18  26.9  0.055   1.7    40.9   24.9    60      2   1
+                                             store        0    -    14  26.9  0.046   1.3    43.2   23.5    17      3   1
+
+Totals per condition (target runs only; regression runs excluded):
+  original     n= 5  pass 0/5  overflow 5/5  avg steps 11.0  avg peak 27.5K  avg cost $0.061  avg wall 5.1m  avg printed 207K  avg repeats 37  runs w/ data_structures 1/5
+  ex5_control  n=10  pass 4/10  overflow 1/10  avg steps 22.9  avg peak 32.7K  avg cost $0.118  avg wall 5.9m  avg printed 287K  avg repeats 113  runs w/ data_structures 10/10
+  ex5_store    n=10  pass 6/10  overflow 0/10  avg steps 20.9  avg peak 27.1K  avg cost $0.079  avg wall 2.7m  avg printed 93K  avg repeats 19  runs w/ data_structures 10/10
