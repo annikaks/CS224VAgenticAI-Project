@@ -318,25 +318,42 @@ def build_prompt(case, ref):
     return "\n".join(parts)
 
 
-def call_judge(model, prompt, retries=6):
-    base = os.environ["LOCA_OPENAI_BASE_URL"].rstrip("/")
+# Google's OpenAI-compatible endpoint closes the connection when the model is still thinking at ~30s
+# (streaming does not help) and its usage leaves thinking tokens out of completion_tokens. The
+# native endpoint streams thought parts, which keeps the connection open, and reports them.
+GEMINI_STREAM_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"
+
+
+def call_judge(model, prompt, retries=3):
     body = json.dumps({
-        "model": model, "temperature": 0,
-        "messages": [{"role": "system", "content": SYSTEM.format(taxonomy="\n".join(f"- {k}: {v}" for k, v in TAXONOMY.items()))},
-                     {"role": "user", "content": prompt}],
+        "systemInstruction": {"parts": [{"text": SYSTEM.format(taxonomy="\n".join(f"- {k}: {v}" for k, v in TAXONOMY.items()))}]},
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0, "thinkingConfig": {"includeThoughts": True}},
     }).encode()
     for attempt in range(retries):
-        req = urllib.request.Request(f"{base}/chat/completions", data=body, method="POST", headers={
-            "Authorization": f"Bearer {os.environ['LOCA_OPENAI_API_KEY']}", "Content-Type": "application/json"})
+        req = urllib.request.Request(GEMINI_STREAM_URL.format(model=model), data=body, method="POST", headers={
+            "x-goog-api-key": os.environ["LOCA_OPENAI_API_KEY"], "Content-Type": "application/json"})
         try:
+            parts, meta = [], {}
             with urllib.request.urlopen(req, timeout=600) as r:
-                d = json.loads(r.read())
-            text = d["choices"][0]["message"].get("content") or ""
-            m = re.search(r"\{.*\}", text, re.S)
+                for raw in r:
+                    line = raw.decode().strip()
+                    if not line.startswith("data:"):
+                        continue
+                    chunk = json.loads(line[5:])
+                    for cand in chunk.get("candidates", []):
+                        parts += [p["text"] for p in (cand.get("content") or {}).get("parts", [])
+                                  if p.get("text") and not p.get("thought")]
+                    meta = chunk.get("usageMetadata") or meta
+            m = re.search(r"\{.*\}", "".join(parts), re.S)
             label = json.loads(m.group(0))
             if label.get("primary_mode") not in TAXONOMY:
                 raise ValueError(f"bad primary_mode {label.get('primary_mode')!r}")
-            return label, d.get("usage", {})
+            thoughts = meta.get("thoughtsTokenCount", 0)
+            return label, {"prompt_tokens": meta.get("promptTokenCount", 0),
+                           "cached_tokens": meta.get("cachedContentTokenCount", 0),
+                           "completion_tokens": meta.get("candidatesTokenCount", 0) + thoughts,
+                           "thoughts_tokens": thoughts}
         except Exception as e:  # noqa: BLE001 -- retry transient API/parse errors
             last = e
             time.sleep(min(60, 4 * 2 ** attempt) + random.random())
