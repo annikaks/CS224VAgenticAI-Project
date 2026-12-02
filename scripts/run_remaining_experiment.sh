@@ -30,7 +30,7 @@ if [[ $# -gt 0 ]]; then
 else
   CONFIGS=(configs/derisk_8k.json configs/derisk_128k.json)
 fi
-STRATEGIES=(react react-reset ptc memory_tool)
+STRATEGIES=(${STRATEGIES:-react-reset ptc memory_tool})  # override: STRATEGIES="react ptc" ...
 
 # Cheap pre-flight check -- one tiny request to confirm the quota is actually
 # back before launching a whole (strategy, config) run.
