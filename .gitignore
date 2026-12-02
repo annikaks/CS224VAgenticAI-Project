@@ -4,3 +4,22 @@ __pycache__/
 *.pyc
 .DS_Store
 .env
+
+# Generated material stays local; this repository stores code and setup files.
+/presentation/
+/studies/development_pilot/
+/studies/matched_canvas/evidence/
+/studies/matched_canvas/verification/
+/studies/workspace_copyback_check/*.json
+/studies/workspace_copyback_check/*.csv
+/studies/workspace_copyback_check/copyback_source_excerpt.txt
+/studies/workspace_copyback_check/reproduced_check/
+/student_work/own_key_pilot/outputs/
+/student_work/own_key_pilot/loca_source/
+/student_work/own_key_pilot/expanded_study/raw_runs/
+/student_work/own_key_pilot/expanded_study/results_export/
+/student_work/own_key_pilot/expanded_study/protocol.json
+/student_work/own_key_pilot/expanded_study/progress.json
+.venv/
+node_modules/
+.tools/

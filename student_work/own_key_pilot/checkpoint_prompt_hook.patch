@@ -1,0 +1,13 @@
+--- a/inference/run_react.py
++++ b/inference/run_react.py
+@@ -1236,6 +1236,10 @@
+ 
+         # Build the user prompt with optional enhancements
+         enhanced_user_prompt = user_prompt
++        # Optional checkpoint policy; controls leave this variable unset.
++        checkpoint_prompt_file = os.environ.get("CS224V_CHECKPOINT_PROMPT_FILE")
++        if checkpoint_prompt_file:
++            enhanced_user_prompt += "\n\n" + Path(checkpoint_prompt_file).read_text()
+ 
+         # Add memory protocol if memory_tool is included
+         if has_memory_tool:

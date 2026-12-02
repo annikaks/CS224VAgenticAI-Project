@@ -1,0 +1,10 @@
+category,meaning
+information_lost,"Evidence was in active context, removed, and later needed."
+retrieval_failure,Useful evidence remained available but was not retrieved.
+outdated_or_incorrect_information,An action used stale or incorrect evidence.
+unnecessary_repeated_work,Repeated work was unnecessary after checking state changes.
+forgotten_constraint,A previously available requirement was not followed.
+reasoning_mistake,Evidence was available but reasoning was incorrect.
+tool_or_infrastructure_error,"A tool, API, quota, or execution problem interrupted work."
+premature_stopping,The agent stopped with required work unfinished.
+cause_unclear,The available evidence does not establish a cause.

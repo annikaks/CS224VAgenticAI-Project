@@ -1,0 +1,1 @@
+run_dir,task_key,model,seed,category,observed_behavior,hypothesized_cause,relevant_steps,message_indices,evidence_pointer,supporting_evidence,contrary_evidence,confidence,reviewer,notes

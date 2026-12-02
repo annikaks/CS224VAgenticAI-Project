@@ -1,0 +1,9 @@
+Keep a compact progress.md checkpoint inside your allowed workspace.
+After a useful retrieval, save the facts needed later, their source references,
+task constraints, completed actions, and remaining actions before moving to
+another source. Update the existing checkpoint rather than creating many files.
+Keep it short and distinguish confirmed facts from unresolved questions.
+Before fetching a source again, read the checkpoint and reuse still-valid facts.
+Re-fetch when the information is missing, uncertain, or may have changed.
+Do not invent missing facts. Notes are working memory, not the requested output:
+complete and verify the actual task deliverables before stopping.

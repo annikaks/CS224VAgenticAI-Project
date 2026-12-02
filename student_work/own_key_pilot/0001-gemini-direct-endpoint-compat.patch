@@ -1,0 +1,23 @@
+diff --git a/inference/run_react.py b/inference/run_react.py
+index 092dce0..d6aeb4a 100644
+--- a/inference/run_react.py
++++ b/inference/run_react.py
+@@ -579,10 +579,14 @@ def make_aihubmix_api_request(
+         "only": only_setting
+     }
+     elif "gemini" in model_name:
+-        only_setting = ['google-vertex']
+-        json_data["provider"] = {
+-        "only": only_setting
+-    }
++        # NOTE(project patch): upstream sets json_data["provider"] = {"only": ["google-vertex"]}
++        # here, which is an aihubmix/OpenRouter-style routing hint. Google's own Gemini API
++        # (generativelanguage.googleapis.com) rejects any unrecognized top-level field with a
++        # hard 400 ("Unknown name \"provider\": Cannot find field."), which silently exhausts
++        # every retry with 0 tokens used. Only add it when actually going through an
++        # aihubmix-style multi-provider gateway, not Google's native endpoint.
++        if "aihubmix" in aihubmix_api_url or "openrouter" in aihubmix_api_url:
++            json_data["provider"] = {"only": ["google-vertex"]}
+     # elif "minimax" in model_name:
+     #     only_setting = ['minimax/fp8']
+     #     json_data["provider"] = {
