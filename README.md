@@ -1,6 +1,6 @@
 # Context Management for Long Tasks
 
-Stanford CS224V project by Annika Singh and Tara Dixit.
+Annika Singh and Tara Dixit.
 
 We studied why tool-using agents fail on long tasks. We analyzed failures in a provided context-management prototype and tested instructions for handling large results and finishing tasks. We also ran a separate experiment asking agents to save and reuse progress notes.
 
